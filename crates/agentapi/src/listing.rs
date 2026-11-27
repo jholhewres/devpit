@@ -40,7 +40,7 @@ pub(crate) const DECISIONS: [&str; 2] = ["devpit_decide", "devpit_rubric_run"];
 pub(crate) const ROUTINE_CLAIM: &str = "devpit_claim_pull_request";
 
 /// The tools that change nothing, which a host may run without asking.
-pub(crate) const READ_ONLY: [&str; 15] = [
+pub(crate) const READ_ONLY: [&str; 16] = [
     "devpit_context",
     "devpit_board",
     "devpit_card",
@@ -56,6 +56,7 @@ pub(crate) const READ_ONLY: [&str; 15] = [
     "devpit_schedules",
     "devpit_heartbeat_status",
     "devpit_briefing",
+    "devpit_agents",
 ];
 
 /// The tools whose change cannot be taken back: work in flight, a file.
@@ -75,6 +76,8 @@ pub(crate) struct Seat {
     pub assistant: Option<bool>,
     /// A routine's turn, read off the origin its process inherited.
     pub routine: bool,
+    /// An orchestrator whose Agents mode is on.
+    pub agents: Option<bool>,
 }
 
 impl Seat {
@@ -84,6 +87,7 @@ impl Seat {
             decisions: answer.get("decisions").and_then(Value::as_bool),
             assistant: answer.get("assistant").and_then(Value::as_bool),
             routine: false,
+            agents: answer.get("agents").and_then(Value::as_bool),
         }
     }
 

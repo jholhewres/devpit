@@ -491,6 +491,7 @@ fn an_orchestrator_is_offered_the_plan_wherever_it_stands() {
         decisions: None,
         assistant: None,
         routine: false,
+        agents: None,
     };
     let named = |offer: &Offer, seat: &Seat| -> Vec<&'static str> {
         relayed(&STAGED, &offer.tools(&STAGED), seat)
@@ -505,6 +506,7 @@ fn an_orchestrator_is_offered_the_plan_wherever_it_stands() {
         decisions: None,
         assistant: None,
         routine: false,
+        agents: None,
     };
     assert!(named(&Offer::Off, &session).is_empty());
     let planning = Offer::Active(vec!["plan".to_owned()]);
