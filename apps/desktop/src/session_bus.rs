@@ -7,6 +7,9 @@
 //! orchestrator gets it as a turn devpit starts in its chat between turns,
 //! marked as devpit's, so nothing a session writes passes for the person's
 //! word. Each message is taken off the queue once, so it is given once.
+//! A routine's due prompt is not one of these messages: it goes as a letter
+//! of its own, straight to the conversation its execution opened, never
+//! queued behind another — [`routine_handoff`] delivers it, exactly once.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -114,6 +117,8 @@ pub(crate) struct Bus {
     calm: HashMap<String, u8>,
     /// The chats a turn of devpit's is starting or running in.
     chatting: HashSet<String>,
+    /// The routine executions whose letter is out being delivered.
+    delivering: HashSet<String>,
 }
 
 impl Bus {
@@ -193,6 +198,18 @@ impl Bus {
             }
         }
         all
+    }
+
+    /// Claims the delivery of one execution, once at a time: false when its
+    /// letter is already out, so a clock that comes again while its turn
+    /// still runs is told busy and counts nothing.
+    pub(crate) fn claim(&mut self, execution: &str) -> bool {
+        self.delivering.insert(execution.to_owned())
+    }
+
+    /// The delivery over, however it went: the execution may be handed again.
+    pub(crate) fn unclaim(&mut self, execution: &str) {
+        self.delivering.remove(execution);
     }
 
     /// The watches on `pane`, let go: each is told once.
@@ -655,6 +672,12 @@ fn to_chat(project: &str) {
         }
     });
 }
+
+/// A routine's letter and its delivery: the handoff marked on disk before
+/// the turn starts, closed when its end is known, liquidated when devpit
+/// comes back never having heard it.
+#[path = "routine_handoff.rs"]
+pub(crate) mod routine_handoff;
 
 /// `devpit_session_message`: an orchestrator writing to a session, or a
 /// session to its orchestrator.

@@ -6,12 +6,13 @@
 use std::path::Path;
 use std::process::Stdio;
 
-use devpit_rpc::{Part, SessionInit, TurnEnd};
+use devpit_rpc::{Part, TurnEnd};
 
 use crate::driver::Driver;
 use crate::AgentError;
 
 pub(crate) use crate::talk_group::{end_group, own_group};
+pub use crate::talk_said::Said;
 
 /// What a turn needs to start.
 pub struct Say<'a> {
@@ -35,6 +36,8 @@ pub struct Say<'a> {
     pub permission: Option<&'a str>,
     /// Tools and commands refused whatever the profile's settings allow.
     pub disallowed: &'a [&'a str],
+    /// The only tools this turn is offered, by name; empty, all of them.
+    pub allowed: &'a [&'a str],
     /// devpit's hook settings. A supervised turn asks through the
     /// `PreToolUse` hook, and a turn without it has nobody to ask: the CLI,
     /// printing rather than talking, refuses every write instead.
@@ -61,18 +64,6 @@ pub struct Say<'a> {
     pub on_session: Option<&'a (dyn Fn(&str) + Sync)>,
 }
 
-/// A turn, and the thread it belongs to on the CLI's side.
-pub struct Said {
-    pub end: TurnEnd,
-    /// The CLI's id for this conversation, to resume it next turn.
-    pub session_id: Option<String>,
-    /// The last self-description the CLI printed. A background completion can
-    /// wake it for a second pass, which prints another.
-    pub init: Option<SessionInit>,
-    /// The last message the agent wrote, where a rewind to this turn forks.
-    pub anchor: Option<String>,
-}
-
 /// Runs one turn, handing every part to `on_part` as it is read. `on_start`
 /// gets the child's pid, so the turn can be stopped from another thread.
 pub fn say(
@@ -81,6 +72,7 @@ pub fn say(
     mut on_part: impl FnMut(Part),
     mut on_start: impl FnMut(u32),
 ) -> Result<Said, AgentError> {
+    crate::talk_args::tools_gate(driver, turn)?;
     let wire = driver.wire();
     let argv = wire.argv(turn);
     let mut child = own_group(&mut devpit_pty::host_env::command(turn.command))

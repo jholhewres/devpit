@@ -3,7 +3,6 @@
 //! The stream goes over a Channel, like the pty, because a turn is watched
 //! rather than awaited.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -17,16 +16,7 @@ use tauri::ipc::Channel;
 use crate::card_activity::Doing;
 use tauri::{Manager, State};
 
-/// The turns in flight, by conversation, so one can be stopped.
-#[derive(Default, Clone)]
-pub struct Talking {
-    /// The pid serving each conversation, `None` while its turn is still
-    /// starting. A key here means a turn is claimed — see `Talking::begin`.
-    pub(crate) running: Arc<Mutex<HashMap<String, Option<u32>>>>,
-    /// Stops asked of a turn whose process had not started yet, carried out
-    /// as it starts. Written and read under `running`'s lock.
-    pub(crate) stopping: Arc<Mutex<HashMap<String, crate::chat_running::Signal>>>,
-}
+pub(crate) use crate::chat_running::Talking;
 
 pub(crate) fn home() -> PathBuf {
     devpit_core::Store::root().unwrap_or_default()
@@ -37,10 +27,6 @@ pub(crate) fn now() -> f64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| since.as_secs() as f64)
         .unwrap_or_default()
-}
-
-fn id(prefix: &str) -> String {
-    format!("{prefix}_{}", ulid::Ulid::generate())
 }
 
 /// [`crate::chat_window::chat_history`], whole, on the calling thread.
@@ -105,16 +91,18 @@ pub async fn chat_send(
         ));
     };
     // Which account this turn spends, as a terminal's line and a step's runner
-    // carry it, and the conversation its hooks name. The language rides too.
+    // carry it, and the conversation its hooks name. The language rides too,
+    // and a routine's turn carries its origin in with them, to every process
+    // it spawns.
     let locale = crate::session_locale::of_conversation(&conversation_id, head.is_none());
     crate::orchestrator::born(&project_id, locale, head.is_none());
-    let env = crate::chat_turn::env_of(locale, &profile, &conversation_id);
+    let env = crate::chat_turn::env_of(locale, &profile, &conversation_id, from.as_ref());
     let mcp = crate::agent_reach::chat_mcp(locale, &profile);
     let reach = crate::orchestrator::reaches(&project_id);
     let address = crate::orchestrator::address_of(&project_id);
 
     let file = conversation_path(&sessions, &conversation_id);
-    let turn_id = id("turn");
+    let turn_id = format!("turn_{}", ulid::Ulid::generate());
 
     // Claimed before anything is written or sent, and released by the guard
     // however this returns. Nothing new once an update is about to go in: a
@@ -162,6 +150,9 @@ pub async fn chat_send(
     };
     let on_frame = crate::chat_pace::paced(on_frame);
 
+    // A routine's prompt is devpit's message, never the person's: marked
+    // before the transcript or the CLI sees it, so it is no one's approval.
+    let prompt = crate::routine_turn::marked(from.as_ref(), &prompt);
     let (asked, opened) = crate::chat_turn::messages(&turn_id, &prompt, now() * 1000.0);
     let answer_id = opened.id.clone();
     for message in [&asked, &opened] {
@@ -184,7 +175,9 @@ pub async fn chat_send(
     let transcript = file.clone();
 
     let control = steering.hold(&conversation_id);
-    crate::asking_plan::listen(&app, &control, driver.asks(), &conversation_id);
+    crate::asking_plan::listen(&app, &control, driver.asks(), &conversation_id, |plans| {
+        crate::routine_tools::held(&env, plans)
+    });
     let steered = control.clone();
     crate::card_chat::turn_heard(&app, &conversation_id, Doing::Working);
     let noticed = (project_id.clone(), profile_id.clone(), from);
@@ -208,6 +201,7 @@ pub async fn chat_send(
             fork_at: forking.as_deref(),
             permission: mode.as_deref(),
             disallowed: &[],
+            allowed: crate::routine_tools::for_origin(&env),
             settings: hooks.as_deref(),
             setting_sources: None,
             mcp_config: mcp.as_deref(),
