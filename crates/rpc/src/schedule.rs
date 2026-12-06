@@ -178,8 +178,9 @@ pub const MOST_RUNS_A_DAY: u32 = 288;
 pub const LEAST_INTERVAL_MINUTES: u32 = 5;
 
 /// A routine as an orchestrator's settings keep it. One saved before free
-/// prompts still reads, as the warning it was; nothing is written back until
-/// the person saves it anew.
+/// prompts still reads, as the warning it was, and is written back in that
+/// closed shape, so a devpit before free prompts still reads it
+/// (`schedules_boundary`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Kept {
