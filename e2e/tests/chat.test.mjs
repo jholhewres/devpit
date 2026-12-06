@@ -111,12 +111,21 @@ describe('manual item 9 — a run opened as a chat resumes where it ran', () => 
     await openCardMenu(window, 'Ask where it ran')
     await press(window, 'Run step')
 
-    let state = null
-    for (let tick = 0; tick < 60 && state !== 'ok'; tick += 1) {
-      state = (await card('Ask where it ran'))?.runs?.[0]?.state ?? null
+    let run = null
+    for (let tick = 0; tick < 60 && !['ok', 'failed'].includes(run?.state); tick += 1) {
+      run = (await card('Ask where it ran'))?.runs?.[0] ?? null
       await wait(500)
     }
-    assert.equal(state, 'ok', 'the run did not finish')
+    // It fails now and then on CI and nowhere else: what the run said, and
+    // what the stub was asked, are what the next failure needs to be read.
+    const asked = existsSync(join(home, '.claude', 'stub-calls.log'))
+      ? readFileSync(join(home, '.claude', 'stub-calls.log'), 'utf8').split('\n').filter(Boolean).slice(-3).join('\n')
+      : '(the stub was never called)'
+    assert.equal(
+      run?.state,
+      'ok',
+      `the run did not finish: ${JSON.stringify({ state: run?.state, exit: run?.exitCode, output: run?.output })}\nthe stub's last calls:\n${asked}`,
+    )
 
     await openCardMenu(window, 'Ask where it ran')
     await press(window, 'Open')
