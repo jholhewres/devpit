@@ -4,7 +4,10 @@ use std::path::Path;
 use devpit_rpc::Project;
 use serde_json::json;
 
-use super::{card_of, in_their_accounts, pane_of, pane_target, read, remote_of, shown, start_of};
+use super::{
+    card_of, in_their_accounts, pane_of, pane_target, read, remote_of, shown, start_of,
+    terminal_retried, Listed,
+};
 
 /// tmux's answer to which window each pane is in.
 fn windows(panes: &[(&str, &str)]) -> HashMap<String, String> {
@@ -522,4 +525,39 @@ fn a_conversation_runs_while_a_live_process_lists_it() {
     );
     assert_eq!(super::running_conversation(&sessions, "gone"), None);
     assert_eq!(super::running_conversation(&sessions, "other"), None);
+}
+
+/// A pane made since the shared listing was taken is looked for again in a
+/// fresh one before a session is said to be in no devpit terminal; a
+/// session that names no tmux pane never costs a listing.
+#[test]
+fn a_session_in_a_pane_newer_than_the_kept_listing_is_found_in_a_fresh_one() {
+    let listed: Listed = serde_json::from_value(json!({
+        "pid": 7, "name": "remoted", "tmux": "devpit_prj_1__leaf_9:@26.%26",
+    }))
+    .expect("listed");
+    let none = |_: Option<&str>, _: Option<i32>| None;
+    let found = terminal_retried(
+        &listed,
+        &windows(&[]),
+        || windows(&[("%26", "leaf_9")]),
+        none,
+    );
+    assert_eq!(
+        found.map(|(target, _)| target).as_deref(),
+        Some("devpit_prj_1:leaf_9")
+    );
+
+    let listed_anew = std::cell::Cell::new(false);
+    let untmuxed: Listed =
+        serde_json::from_value(json!({ "pid": 8, "name": "ptyd" })).expect("listed");
+    let fresh = || {
+        listed_anew.set(true);
+        windows(&[])
+    };
+    assert!(terminal_retried(&untmuxed, &windows(&[]), fresh, none).is_none());
+    assert!(
+        !listed_anew.get(),
+        "a session with no tmux pane listed tmux again"
+    );
 }

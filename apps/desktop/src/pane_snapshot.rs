@@ -87,6 +87,12 @@ pub(crate) fn rows() -> Arc<Vec<Snapped>> {
     listing().rows.clone()
 }
 
+/// [`rows`], listed anew and kept for everyone: for a pane the kept listing
+/// is too old to hold.
+pub(crate) fn rows_now() -> Arc<Vec<Snapped>> {
+    SHARED.refresh(listed).rows.clone()
+}
+
 /// [`rows`], with the sequence it is newer than.
 pub(crate) fn listing() -> Arc<Listing> {
     SHARED.fresh(listed)

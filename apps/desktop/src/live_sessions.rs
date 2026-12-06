@@ -202,6 +202,22 @@ fn terminal_listed(
     )
 }
 
+/// [`terminal_listed`] in `windows`, and when the session names a tmux pane
+/// they do not hold, once more in `fresh`: the shared listing is kept for a
+/// moment, so a pane made since it was taken — a session started a second
+/// ago — is not in it yet, and would read as no devpit terminal at all.
+fn terminal_retried(
+    listed: &Listed,
+    windows: &HashMap<String, String>,
+    fresh: impl FnOnce() -> HashMap<String, String>,
+    in_ptyd: impl Fn(Option<&str>, Option<i32>) -> Option<devpit_rpc::LivePane> + Copy,
+) -> Option<(String, Option<devpit_rpc::LivePane>)> {
+    terminal_listed(listed, windows, in_ptyd).or_else(|| {
+        listed.tmux.as_ref()?;
+        terminal_listed(listed, &fresh(), in_ptyd)
+    })
+}
+
 /// [`terminal_listed`], from the listing's `tmux`, `sessionId` and `pid`.
 pub(crate) fn terminal_in(
     tmux: Option<&str>,
@@ -292,6 +308,11 @@ pub(crate) fn remote_of(bridge: Option<&str>) -> devpit_rpc::RemoteState {
 /// and then no session is placed in a terminal rather than in a wrong one.
 pub(crate) fn windows_now() -> HashMap<String, String> {
     crate::pane_snapshot::windows(&crate::pane_snapshot::rows())
+}
+
+/// [`windows_now`], from a listing taken now rather than the one kept.
+fn windows_fresh() -> HashMap<String, String> {
+    crate::pane_snapshot::windows(&crate::pane_snapshot::rows_now())
 }
 
 /// The end of a session's screen and the question it is stopped on, for an
@@ -411,7 +432,7 @@ fn terminal_named(profile_id: &str, name: &str) -> Result<Option<String>, RpcErr
             format!("no session called {name} is running"),
         )
     })?;
-    let found = terminal_listed(&listed, &windows_now(), ptyd_pane_of);
+    let found = terminal_retried(&listed, &windows_now(), windows_fresh, ptyd_pane_of);
     Ok(found.map(|(target, _)| target))
 }
 
@@ -452,7 +473,8 @@ pub(crate) fn running_named(profile_id: &str, name: &str) -> Result<Vec<Running>
         .filter(|listed| listed.name.as_deref() == Some(name) && listed.running())
         .map(|listed| Running {
             pid: listed.pid.unwrap_or_default(),
-            pane: terminal_listed(&listed, &windows, ptyd_pane_of).and_then(|(_, pane)| pane),
+            pane: terminal_retried(&listed, &windows, windows_fresh, ptyd_pane_of)
+                .and_then(|(_, pane)| pane),
             job: listed
                 .job_id
                 .filter(|_| listed.kind.as_deref() == Some("bg")),
