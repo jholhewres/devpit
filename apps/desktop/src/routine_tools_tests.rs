@@ -156,6 +156,72 @@ fn a_routine_shell_refuses_any_other_command_and_any_interpolation() {
     assert!(!allows("Bash", &json!({ "description": "nothing" })));
 }
 
+/// `gh`'s own flags are held too: one that runs an expression (`--jq`,
+/// `--template` — `env` among their functions, tokens and all), opens a
+/// browser or names another host is refused; the flags that only narrow a
+/// listing, a repository on github.com, and a pull request by number or
+/// URL are not.
+#[test]
+fn a_routine_shell_refuses_gh_flags_that_evaluate_or_reach_elsewhere() {
+    for runs in [
+        "gh pr list --repo aronpc/devpit",
+        "gh pr list -R aronpc/devpit --state open --limit 20",
+        "gh pr list --repo=github.com/aronpc/devpit --json number,title,url",
+        "gh pr list -R aronpc/devpit --search review-requested:@me --draft",
+        "gh pr list -R aronpc/devpit --author app/dependabot -l bug -B main",
+        "gh pr view 7 --repo aronpc/devpit --json title,body,files --comments",
+        "gh pr view https://github.com/aronpc/devpit/pull/7",
+    ] {
+        assert!(shell_runs(runs), "{runs} is the routine's to run");
+    }
+    for refused in [
+        // An expression evaluated over the output, the environment in reach.
+        "gh pr list --repo aronpc/devpit --json title --jq env",
+        "gh pr list -R aronpc/devpit --json title -q env.GH_TOKEN",
+        "gh pr list --json title --jq=.",
+        "gh pr view 7 --json title --template {{env}}",
+        "gh pr view 7 -t x",
+        // Another host, however it is written.
+        "gh pr list -R evil.host/o/r",
+        "gh pr list --repo=evil.host/o/r",
+        "gh pr list --repo github.com.evil.host/o/r",
+        "gh pr view https://evil.host/aronpc/devpit/pull/7",
+        "gh pr view http://github.com/aronpc/devpit/pull/7",
+        // A repository that is not one.
+        "gh pr list -R aronpc",
+        "gh pr list -R aronpc/devpit/extra",
+        "gh pr list -R -o/r",
+        // A browser, a branch, a second target, an unknown flag.
+        "gh pr view 7 --web",
+        "gh pr list -w",
+        "gh pr view my-branch",
+        "gh pr view 7 8",
+        "gh pr list 7",
+        "gh pr list --paginate",
+        // A flag spelled so the reading here and gh's would differ.
+        "gh pr list -L5",
+        "gh pr list -L=5",
+        "gh pr list -dc",
+        "gh pr list -- --jq env",
+        "gh pr list --limit --jq",
+        "gh pr list --limit",
+        "gh pr list --draft=true",
+        "gh pr list --json title,",
+        "gh pr list --limit 5x",
+        // What the shell would expand, split or read before gh sees it.
+        "gh pr list --search 'is:open'",
+        "gh pr list --search \"x\"",
+        "gh pr list --search ~",
+        "gh pr list --search *",
+        "gh pr list --search a\\ b",
+        "gh pr list --search {a,b}",
+        "gh pr list #comment",
+    ] {
+        assert!(!shell_runs(refused), "{refused} was let through");
+        assert!(!allows("Bash", &json!({ "command": refused })));
+    }
+}
+
 /// The list is an offer, not a door: a tool it hides, called by name, is
 /// refused on the prompt all the same. The agent API refuses the writes
 /// (its limits); this layer refuses the call before the CLI runs anything,
