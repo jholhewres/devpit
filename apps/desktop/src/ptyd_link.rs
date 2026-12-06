@@ -24,14 +24,28 @@ pub(crate) const TARGET_PREFIX: &str = "ptyd:";
 /// The preference's value that keeps new terminals in tmux.
 pub(crate) const TMUX: &str = "tmux";
 
+/// The variable that beats the preference, `tmux` or `ptyd`: how the e2e
+/// suite, whose instruments are tmux's, keeps its terminals there.
+pub(crate) const BACKEND_VAR: &str = "DEVPIT_TERMINAL_BACKEND";
+
 /// Whether new terminals go to the daemon: unless the person said tmux.
 /// Unset, empty or `ptyd` all mean the daemon.
 pub(crate) fn wanted(store: &Store) -> bool {
+    wanted_over(std::env::var(BACKEND_VAR).ok(), store)
+}
+
+/// [`wanted`], with what [`BACKEND_VAR`] says: set and not empty, it is
+/// what is asked instead of the preference.
+fn wanted_over(over: Option<String>, store: &Store) -> bool {
     cfg!(unix)
-        && store
-            .preference(preference::TERMINAL_BACKEND)
-            .ok()
-            .flatten()
+        && over
+            .filter(|value| !value.trim().is_empty())
+            .or_else(|| {
+                store
+                    .preference(preference::TERMINAL_BACKEND)
+                    .ok()
+                    .flatten()
+            })
             .is_none_or(|value| value.trim() != TMUX)
 }
 

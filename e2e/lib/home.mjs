@@ -170,6 +170,9 @@ export function seedEnv({ home, feed }) {
     // downloaded or updated.
     DEVPIT_DEVFLOW: '',
     DEVFLOW_NO_UPDATE: '1',
+    // New terminals in tmux, not devpit-ptyd: the suites type, read and count
+    // panes through tmux (lib/tmux.mjs), and a ptyd pane is invisible there.
+    DEVPIT_TERMINAL_BACKEND: 'tmux',
   }
 }
 

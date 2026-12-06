@@ -1,6 +1,7 @@
 /*
- * A project's Devflow, from its own screen: the sidebar opens it on what was
- * detected; Use recommended writes .devpit/devflow/ in one click; Activate waits
+ * A project's Devflow, from its own screen: the sidebar opens it off, and
+ * Activate Devflow shows what was detected, writing nothing; Use recommended
+ * writes .devpit/devflow/ in one click; Activate waits
  * for the person's yes on the confirmation; a reviewer added and changed on
  * the screen is written to devflow.yaml; and a change made to the file
  * outside is read again and said. Each step is photographed.
@@ -69,11 +70,14 @@ after(async () => {
 })
 
 describe('Devflow is set up, activated and edited on its screen', () => {
-  test('the sidebar opens the setup on what was detected, asking nothing', async () => {
+  test('the sidebar opens it off, and Activate Devflow shows what was detected, asking nothing', async () => {
     await press(window, 'Devflow')
+    // Off until the person activates it: the setup is one click behind that.
+    await said('Devflow is off in this project')
+    await press(window, 'Activate Devflow')
     await said('Found in this repository')
     await said('make test')
-    assert.equal(existsSync(join(repo, FILE)), false, 'opening the screen wrote the file')
+    assert.equal(existsSync(join(repo, FILE)), false, 'opening the screen or activating it wrote the file')
     await photographed('devflow-1-setup')
   })
 

@@ -52,6 +52,22 @@ fn it_is_on_unless_the_preference_says_tmux() {
     assert!(!wanted(&store), "tmux means tmux");
 }
 
+#[test]
+fn the_variable_beats_the_preference_and_empty_leaves_it_to_the_preference() {
+    let dir = tempfile::tempdir().expect("dir");
+    let store = Store::open(&dir.path().join("state.db")).expect("store");
+    assert!(!wanted_over(Some(TMUX.into()), &store), "tmux over unset");
+    store
+        .set_preference(preference::TERMINAL_BACKEND, TMUX)
+        .expect("set");
+    assert_eq!(
+        wanted_over(Some("ptyd".into()), &store),
+        cfg!(unix),
+        "ptyd over tmux"
+    );
+    assert!(!wanted_over(Some(" ".into()), &store), "empty is not said");
+}
+
 /// With ptyd wanted and no daemon to be had, a new terminal is made
 /// in tmux as it always was: `in_ptyd_at` answers nothing, and that is the
 /// fallback's whole contract with its callers.

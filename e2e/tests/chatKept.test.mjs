@@ -71,7 +71,10 @@ describe('a message queued while a turn runs', () => {
     await fill(window, COMPOSER, 'slow')
     assert.ok(await onScreen('first half of a slow answer', 15000), 'the slow answer never started')
     await fill(window, COMPOSER, 'what is the pwd')
-    const now = await window.wait(until.elementLocated(By.css('.queued__go')), 5000).catch(() => null)
+    // By its words: the row's other buttons, Edit and Move up, share its class.
+    const now = await window
+      .wait(until.elementLocated(By.xpath('//*[contains(@class,"queued__o")]//button[normalize-space()="Send now"]')), 5000)
+      .catch(() => null)
     assert.ok(now, 'the queued message offers no "Send now"')
     await now.click()
     const gone = await window
@@ -143,9 +146,9 @@ describe('a document an answer points at', () => {
         return { left: at.left, right: at.right }
       }, selector)
     const peek = await box('.peek')
-    // The chat and its corner stay left of the document, not under it.
+    // The chat and its corner, in the chat's header, stay left of the document, not under it.
     assert.ok((await box('.pane:has(> .peek) > .scroll')).right <= peek.left + 1, 'the chat runs on under the document')
-    assert.ok((await box('.pane:has(> .peek) > .pcorner')).right <= peek.left, "the chat's corner sits over the document")
+    assert.ok((await box('.pane:has(> .peek) > .chead .pcorner')).right <= peek.left, "the chat's corner sits over the document")
 
     // Pulled right by its edge, it narrows: pointer events, as a mouse sends them.
     await window.executeScript(function (by) {
