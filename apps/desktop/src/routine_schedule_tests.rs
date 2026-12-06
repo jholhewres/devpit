@@ -241,3 +241,21 @@ fn a_routine_resumed_before_it_is_due_keeps_its_next_time() {
         "resumed before it is due, the next time it had is the one that stands"
     );
 }
+
+/// A carried warning resumes at its next time, never at the ones it
+/// missed — as it did before free prompts — while a prompt makes up what
+/// came due as one execution.
+#[test]
+fn a_carried_warning_resumes_at_its_next_time_not_at_the_ones_it_missed() {
+    let mut all = vec![Kept {
+        id: "r-morning".to_owned(),
+        routine: morning_notice(Vec::new()),
+        paused: false,
+        last_run: None,
+        next_at: Some(FRIDAY + 12 * HOUR),
+    }];
+    paused(&mut all, "r-morning", true, FRIDAY).expect("paused");
+    paused(&mut all, "r-morning", false, FRIDAY + 3 * 24 * HOUR).expect("resumed");
+    assert!(!all[0].paused);
+    assert_eq!(all[0].next_at, Some(FRIDAY + 3 * 24 * HOUR + 12 * HOUR));
+}

@@ -140,7 +140,9 @@ pub(crate) fn saved(
 
 /// Paused, a routine does not run. Resumed, what came due while it was
 /// away is one execution: the next time it had stays, and the cadence
-/// moves on only once that one is delivered.
+/// moves on only once that one is delivered. A carried warning resumes at
+/// its next time instead, never at the ones it missed, as it always did:
+/// it only tells, and what it would have told is no longer news.
 pub(crate) fn paused(all: &mut [Kept], id: &str, paused: bool, now: i64) -> Result<(), RpcError> {
     let kept = all
         .iter_mut()
@@ -149,7 +151,8 @@ pub(crate) fn paused(all: &mut [Kept], id: &str, paused: bool, now: i64) -> Resu
     kept.paused = paused;
     // Kept state older than next times has none to keep: the resume is
     // where it gets one.
-    if !paused && kept.next_at.is_none() {
+    let carried = matches!(kept.routine, Routine::Warning { .. });
+    if !paused && (carried || kept.next_at.is_none()) {
         kept.next_at = Some(next_run(&kept.routine, now));
     }
     Ok(())
