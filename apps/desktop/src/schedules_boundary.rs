@@ -19,7 +19,18 @@ use crate::routine_schedule::{paused, saved};
 /// Where the routines are kept, among an orchestrator's settings. Named
 /// here and nowhere else: any other write of the array would be a second
 /// writer no lock holds against the first.
+///
+/// Two keys, so a rollback loses nothing. `routines` holds the four
+/// warnings in the closed shape a devpit before free prompts reads — and
+/// reads whole or not at all: one entry it cannot read and its list is
+/// empty, and its next save writes the empty list over every routine.
+/// Free prompts, which it has no shape for, live under `promptRoutines`,
+/// a key it never reads nor writes. Each key is the one place its
+/// routines live, so a warning paused or deleted on the older devpit is
+/// read as it left it. An entry this devpit cannot read — written by a
+/// newer one — is written back as it was found.
 const ROUTINES: &str = "routines";
+const PROMPTS: &str = "promptRoutines";
 
 /// The one hand, taken by every rewrite of the routines and by the clock's
 /// opening of executions ([`crate::routine_delivery`]), so two writers that
@@ -32,18 +43,77 @@ pub(crate) fn closing() -> MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The routines the person set, as they stand.
+/// The routines the person set, as they stand: the warnings, then the
+/// free prompts. Read entry by entry, so one this devpit cannot read costs
+/// nothing but itself; an id met twice is the first one.
 pub(crate) fn routines(store: &Store, folder: &Path) -> Vec<Kept> {
-    store
-        .orchestrator_settings(folder)
-        .ok()
-        .and_then(|all| serde_json::from_value(all[ROUTINES].clone()).ok())
-        .unwrap_or_default()
+    let settings = store.orchestrator_settings(folder).unwrap_or_default();
+    let mut all: Vec<Kept> = Vec::new();
+    for entry in entries(&settings, ROUTINES).chain(entries(&settings, PROMPTS)) {
+        if let Ok(kept) = serde_json::from_value::<Kept>(entry.clone()) {
+            if !all.iter().any(|one| one.id == kept.id) {
+                all.push(kept);
+            }
+        }
+    }
+    all
+}
+
+/// The entries kept under `key`, read or not.
+fn entries<'a>(settings: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    settings[key].as_array().into_iter().flatten()
+}
+
+/// The two keys as `all` writes them: each warning in the closed shape
+/// under [`ROUTINES`], each free prompt under [`PROMPTS`], and beside them
+/// every entry this devpit could not read, as it was.
+fn written(store: &Store, folder: &Path, all: &[Kept]) -> [(&'static str, Value); 2] {
+    let settings = store.orchestrator_settings(folder).unwrap_or_default();
+    let unread = |key: &str| {
+        entries(&settings, key)
+            .filter(|entry| serde_json::from_value::<Kept>((*entry).clone()).is_err())
+            .cloned()
+            .collect::<Vec<Value>>()
+    };
+    let (mut warnings, mut prompts) = (unread(ROUTINES), unread(PROMPTS));
+    for kept in all {
+        match closed(kept) {
+            Some(warning) => warnings.push(warning),
+            None => prompts.push(json!(kept)),
+        }
+    }
+    [(ROUTINES, json!(warnings)), (PROMPTS, json!(prompts))]
+}
+
+/// A warning in the closed shape — `kind` its name, the time beside it —
+/// as a devpit before free prompts reads it; a free prompt has none.
+fn closed(kept: &Kept) -> Option<Value> {
+    let Routine::Warning {
+        warning,
+        minute,
+        days,
+        zone,
+        offset_minutes,
+    } = &kept.routine
+    else {
+        return None;
+    };
+    Some(json!({
+        "id": kept.id,
+        "kind": warning,
+        "minute": minute,
+        "days": days,
+        "zone": zone,
+        "offsetMinutes": offset_minutes,
+        "paused": kept.paused,
+        "lastRun": kept.last_run,
+        "nextAt": kept.next_at,
+    }))
 }
 
 /// The one write of the list, from under the hand only.
 fn keep(store: &Store, folder: &Path, all: &[Kept]) -> Result<(), RpcError> {
-    Ok(store.set_orchestrator_setting(folder, ROUTINES, json!(all))?)
+    Ok(store.set_orchestrator_settings(folder, &written(store, folder, all))?)
 }
 
 /// Every rewrite of the routines goes through here: the list is read and
@@ -123,18 +193,18 @@ pub(crate) fn rework_kept<T>(
     let mut history = crate::routine_history::read(store, folder);
     let (before, runs_before, history_before) = (all.clone(), runs.clone(), history.clone());
     let done = how(&mut all, &mut runs, &mut history)?;
-    let mut written: Vec<(&str, Value)> = Vec::new();
+    let mut changed: Vec<(&str, Value)> = Vec::new();
     if all != before {
-        written.push((ROUTINES, json!(all)));
+        changed.extend(written(store, folder, &all));
     }
     if runs != runs_before {
-        written.push((crate::routine_runs::KEPT, json!(runs)));
+        changed.push((crate::routine_runs::KEPT, json!(runs)));
     }
     if history != history_before {
-        written.push((crate::routine_history::CONVERSATIONS, json!(history)));
+        changed.push((crate::routine_history::CONVERSATIONS, json!(history)));
     }
-    if !written.is_empty() {
-        store.set_orchestrator_settings(folder, &written)?;
+    if !changed.is_empty() {
+        store.set_orchestrator_settings(folder, &changed)?;
     }
     Ok((done, all))
 }

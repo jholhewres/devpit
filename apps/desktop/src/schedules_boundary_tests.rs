@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use devpit_core::Store;
-use devpit_rpc::{Cadence, Routine, TurnEnd};
+use devpit_rpc::{Cadence, Routine, RoutineKind, TurnEnd, Warning};
+use serde_json::{json, Value};
 
 use crate::routine_delivery::landed;
 
@@ -320,6 +321,7 @@ fn every_write_of_the_routines_array_goes_through_one_boundary() {
         let words = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
         let named = words.clone().any(|word| word == "ROUTINES")
             || text.contains("\"routines\"")
+            || text.contains("\"promptRoutines\"")
             || text.contains("routine_runs::KEPT")
             || text.contains("routine_history::CONVERSATIONS")
             || (!matches!(
@@ -346,4 +348,156 @@ fn gather(of: &Path, files: &mut Vec<PathBuf>) {
             files.push(path);
         }
     }
+}
+
+/// A routine as devpit 0.1.54 reads its orchestrator's `routines`: the
+/// closed shape, the whole list at once or nothing.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Before {
+    id: String,
+    #[serde(flatten)]
+    routine: Warning,
+    #[serde(default)]
+    paused: bool,
+    #[serde(default)]
+    last_run: Option<i64>,
+    #[serde(default)]
+    next_at: Option<i64>,
+}
+
+/// One setting of the orchestrator's, raw.
+fn raw(store: &Store, folder: &Path, key: &str) -> Value {
+    store.orchestrator_settings(folder).expect("settings")[key].clone()
+}
+
+/// The morning warning as 0.1.54 saved it.
+fn morning_as_saved() -> Value {
+    json!({
+        "id": "r-morning", "kind": "morning", "minute": 540, "days": [1, 2, 3],
+        "zone": "America/Sao_Paulo", "offsetMinutes": -180,
+        "paused": false, "lastRun": null, "nextAt": FRIDAY,
+    })
+}
+
+/// A rollback loses no routine: the clock rewriting a carried warning, and
+/// a free prompt saved beside it, leave `routines` in the closed shape
+/// 0.1.54 reads whole — the warning as it moved on — while the prompt
+/// lives under a key 0.1.54 never touches, and both read back here.
+#[test]
+fn a_rollback_to_the_closed_format_still_reads_every_warning() {
+    let (dir, store, _db) = state();
+    let folder = dir.path();
+    store
+        .set_orchestrator_setting(folder, "routines", json!([morning_as_saved()]))
+        .expect("0.1.54's list");
+
+    // The clock's tick moves the warning on, as `assistant_watch` does.
+    super::rework(&store, folder, |all| {
+        all[0].next_at = Some(FRIDAY + 24 * 60 * MINUTE);
+        Ok(())
+    })
+    .expect("ticked");
+    let prompt = routine_saved(&store, folder, None, every(15), FRIDAY).expect("saved");
+
+    let before: Vec<Before> =
+        serde_json::from_value(raw(&store, folder, "routines")).expect("0.1.54 reads it whole");
+    assert_eq!(
+        before,
+        [Before {
+            id: "r-morning".to_owned(),
+            routine: Warning {
+                kind: RoutineKind::Morning,
+                minute: 540,
+                days: vec![1, 2, 3],
+                zone: "America/Sao_Paulo".to_owned(),
+                offset_minutes: -180,
+            },
+            paused: false,
+            last_run: None,
+            next_at: Some(FRIDAY + 24 * 60 * MINUTE),
+        }]
+    );
+    let prompts = raw(&store, folder, "promptRoutines");
+    assert_eq!(
+        prompts[0]["id"],
+        json!(prompt),
+        "the prompt lives beside: {prompts}"
+    );
+
+    let all = super::routines(&store, folder);
+    let ids: Vec<&str> = all.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(ids, ["r-morning", prompt.as_str()], "both read back");
+}
+
+/// What 0.1.54 changed while it ran is what is read after it: a warning
+/// it paused stays paused, one it deleted stays gone, and the free
+/// prompts it never saw are all still there.
+#[test]
+fn what_the_closed_format_changed_is_read_back_as_it_left_it() {
+    let (dir, store, _db) = state();
+    let folder = dir.path();
+    store
+        .set_orchestrator_setting(folder, "routines", json!([morning_as_saved()]))
+        .expect("0.1.54's list");
+    let prompt = routine_saved(&store, folder, None, every(15), FRIDAY).expect("saved");
+
+    // 0.1.54 pauses the warning: its own write of its own key, whole.
+    let mut paused = morning_as_saved();
+    paused["paused"] = json!(true);
+    store
+        .set_orchestrator_setting(folder, "routines", json!([paused]))
+        .expect("paused there");
+    let all = super::routines(&store, folder);
+    assert!(all[0].paused, "the pause made there holds");
+    assert_eq!(all[1].id, prompt);
+
+    // And deletes it: gone here too, the prompt untouched.
+    store
+        .set_orchestrator_setting(folder, "routines", json!([]))
+        .expect("deleted there");
+    let all = super::routines(&store, folder);
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].id, prompt);
+}
+
+/// The open format this branch wrote under `routines` still reads, and its
+/// first write moves each entry to its key; an entry this devpit cannot
+/// read — a newer devpit's — is written back as it was found, and costs
+/// the rest nothing.
+#[test]
+fn the_open_format_still_reads_and_an_unreadable_entry_is_kept() {
+    let (dir, store, _db) = state();
+    let folder = dir.path();
+    let newer = json!({ "id": "r-newer", "kind": "a-kind-from-later" });
+    store
+        .set_orchestrator_setting(
+            folder,
+            "routines",
+            json!([
+                {
+                    "id": "r-open", "kind": "prompt", "prompt": "Read the CI.",
+                    "cadence": { "kind": "interval", "everyMinutes": 30 },
+                    "paused": false,
+                },
+                {
+                    "id": "r-warn", "kind": "warning", "warning": "ci", "minute": 600,
+                    "days": [], "zone": "UTC", "offsetMinutes": 0, "paused": true,
+                },
+                newer,
+            ]),
+        )
+        .expect("the open format");
+    let all = super::routines(&store, folder);
+    let ids: Vec<&str> = all.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(ids, ["r-open", "r-warn"], "both open entries read");
+
+    routine_paused(&store, folder, "r-open", true, FRIDAY).expect("paused");
+    let routines = raw(&store, folder, "routines");
+    assert_eq!(routines[0], newer, "the unreadable entry, as it was");
+    assert_eq!(routines[1]["kind"], json!("ci"), "the warning, closed");
+    assert_eq!(routines[1]["paused"], json!(true));
+    let prompts = raw(&store, folder, "promptRoutines");
+    assert_eq!(prompts[0]["id"], json!("r-open"), "the prompt moved");
+    assert_eq!(prompts[0]["paused"], json!(true));
 }
