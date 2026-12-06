@@ -3,9 +3,7 @@
 //! the same rules for a free prompt and for the four warnings carried over
 //! from the closed format.
 
-use devpit_rpc::{
-    Cadence, ErrorCode, Kept, Routine, RoutineKind, RpcError, Warning, LEAST_INTERVAL_MINUTES,
-};
+use devpit_rpc::{Cadence, ErrorCode, Kept, Routine, RpcError, Warning, LEAST_INTERVAL_MINUTES};
 
 /// The most characters one routine's prompt holds: past them it cannot be
 /// read where it runs.
@@ -229,10 +227,9 @@ pub(crate) fn carried(routine: &Routine) -> Option<Warning> {
 
 /// What an old notice routine opens as: a free prompt on the same cadence,
 /// asking what the notice told. Saved over its own id, nothing else about
-/// the routine moves.
-// The pane that opens an old notice for editing calls this; until it does,
-// only the test does.
-#[cfg_attr(not(test), allow(dead_code))]
+/// the routine moves. Built only for its test until the pane that opens an
+/// old notice for editing calls it.
+#[cfg(test)]
 pub(crate) fn equivalent(routine: &Routine) -> Routine {
     match routine {
         Routine::Prompt { .. } => routine.clone(),
@@ -255,7 +252,9 @@ pub(crate) fn equivalent(routine: &Routine) -> Routine {
 }
 
 /// What each warning asks for, in the words a free prompt says them.
-fn said(kind: RoutineKind) -> String {
+#[cfg(test)]
+fn said(kind: devpit_rpc::RoutineKind) -> String {
+    use devpit_rpc::RoutineKind;
     match kind {
         RoutineKind::Morning => {
             "Give me the comeback briefing: sessions since the last run, merged pull requests, and decisions waiting on me.".to_owned()
