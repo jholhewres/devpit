@@ -6,6 +6,8 @@
 //! board's first column of waiting work that runs no step picks the lane —
 //! so the same pull request is the same card however it is spelled or how
 //! often it is claimed, and a project or column sent along is not read.
+//! Where the asker stands bounds it: a project claims onto its own board
+//! only, an orchestrator onto its own or one the person linked to it.
 
 use devpit_core::store::PullRequest;
 use devpit_rpc::Project;
@@ -17,15 +19,16 @@ use tauri::{AppHandle, Emitter};
 /// route existed.
 pub(crate) const METHOD: &str = crate::routine_limits::CLAIM_PULL_REQUEST;
 
-/// Claims a pull request as a card. Only `repository`, `number`, `url` and
-/// `title` are read; anything else in `params` is the caller trying to pick
-/// a destination, which is ignored. Whose repositories are worth a card is
-/// not devpit's to say — the routine's instruction names whose pull
-/// requests its turn claims, and the claim takes any owner whose
-/// repository maps to a project.
+/// Claims a pull request as a card, for the asker standing in `here`. Only
+/// `repository`, `number`, `url` and `title` are read; anything else in
+/// `params` is the caller trying to pick a destination, which is ignored.
+/// Whose repositories are worth a card is not devpit's to say — the
+/// routine's instruction names whose pull requests its turn claims, and the
+/// claim takes any owner whose repository maps to a project within reach.
 pub(crate) fn claim(
     app: Option<&AppHandle>,
     projects: &[Project],
+    here: &Project,
     params: &Value,
 ) -> Result<Value, String> {
     let repository = text(params, "repository")
@@ -41,6 +44,9 @@ pub(crate) fn claim(
 
     let (host, path) = placed(&repository)?;
     let (project, host) = held(projects, host.as_deref(), &path, &repository)?;
+    let store = crate::projects::store().map_err(said)?;
+    reached(&store, here, project)?;
+    let url = canonical(&url, &host, &path, number)?;
 
     // The first column of waiting work that runs no step: a column that runs
     // one starts work when a card enters it, and no claim starts anything.
@@ -53,7 +59,6 @@ pub(crate) fn claim(
         )
     })?;
 
-    let store = crate::projects::store().map_err(said)?;
     let claim = store
         .claim_pull_request(
             &project.id,
@@ -92,6 +97,32 @@ pub(crate) fn claim(
         "cardId": claim.card_id,
         "column": column_id,
     }))
+}
+
+/// Whether the asker standing in `here` may claim onto `project`'s board:
+/// its own, or for an orchestrator one the person linked to it.
+fn reached(store: &devpit_core::Store, here: &Project, project: &Project) -> Result<(), String> {
+    if here.orchestrator.is_none() && project.id != here.id {
+        return Err(format!(
+            "a claim from `{}` lands on its own board only, and this pull request is `{}`'s",
+            here.name, project.name
+        ));
+    }
+    crate::orchestrator_links::reaches_in(store, here, project)
+}
+
+/// The pull request's URL as its card keeps it: the one its repository and
+/// number spell, on the host the claim is keyed by. Any other is refused —
+/// the URL is what the person opens from the card.
+fn canonical(url: &str, host: &str, path: &str, number: i64) -> Result<String, String> {
+    let expected = format!("https://{host}/{path}/pull/{number}");
+    let given = url.trim_end_matches('/');
+    match given.eq_ignore_ascii_case(&expected) {
+        true => Ok(expected),
+        false => Err(format!(
+            "`{url}` is not this pull request's URL: pass `{expected}`"
+        )),
+    }
 }
 
 /// One of the claim's own fields, trimmed.
@@ -176,4 +207,4 @@ fn said(err: devpit_rpc::RpcError) -> String {
 
 #[cfg(test)]
 #[path = "routine_pull_cards_tests.rs"]
-mod tests;
+pub(crate) mod tests;

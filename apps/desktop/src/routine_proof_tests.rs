@@ -251,14 +251,15 @@ fn security_pull(pull: &Pr, repository: &str) -> bool {
 }
 
 /// One question posted to the agent API, as every process of the routine's
-/// turn posts it: carrying the origin the turn's environment gave it.
-fn asked(method: &str, params: Value) -> String {
+/// turn posts it: from the orchestrator's folder `from`, where the turn
+/// runs, carrying the origin the turn's environment gave it.
+fn asked(from: &std::path::Path, method: &str, params: Value) -> String {
     crate::agent_api::answer(
         None,
         &json!({
             "method": method,
             "params": params,
-            "cwd": "/",
+            "cwd": from.to_string_lossy(),
             "turnOrigin": ROUTINE,
         })
         .to_string(),
@@ -266,8 +267,8 @@ fn asked(method: &str, params: Value) -> String {
 }
 
 /// A claim posted as the turn posts it: the one write the door allows.
-fn claimed(params: Value) -> Result<Value, String> {
-    let said = asked(crate::routine_pull_cards::METHOD, params);
+fn claimed(from: &std::path::Path, params: Value) -> Result<Value, String> {
+    let said = asked(from, crate::routine_pull_cards::METHOD, params);
     let said: Value = serde_json::from_str(&said).expect("json");
     match (said.get("ok"), said.get("error")) {
         (Some(ok), _) => Ok(ok.clone()),
@@ -310,6 +311,10 @@ fn the_turn(note: &RoutineLetter, repos: &[&Repo], gh: &mut FakeGh) -> Ran {
         read: Vec::new(),
         claimed: Vec::new(),
     };
+    // The orchestrator the turn runs in, linked to the repositories' boards:
+    // where it stands is what bounds where a claim may land.
+    let linked: Vec<&str> = repos.iter().map(|repo| repo.project.as_str()).collect();
+    let orchestrator = crate::routine_pull_cards::tests::Orchestrator::linked(&linked);
     for repo in repos {
         // "my repositories under the owners aronpc and mqxdev, and no other
         // owner's": the instruction names whose repositories are scanned.
@@ -317,8 +322,11 @@ fn the_turn(note: &RoutineLetter, repos: &[&Repo], gh: &mut FakeGh) -> Ran {
         if !["aronpc", "mqxdev"].contains(&owner) {
             continue;
         }
-        let list = "gh pr list --state open \
-             --json number,title,url,state,author,labels,isCrossRepository";
+        let list = format!(
+            "gh pr list --repo {} --state open \
+             --json number,title,url,state,author,labels,isCrossRepository",
+            repo.repository
+        );
         assert!(
             crate::routine_tools::allows("Bash", &json!({ "command": list })),
             "the scan is one of the two reads the turn's shell allows"
@@ -329,8 +337,8 @@ fn the_turn(note: &RoutineLetter, repos: &[&Repo], gh: &mut FakeGh) -> Ran {
             }
             // Read afresh before claiming: the list's word is not the view's.
             let view = format!(
-                "gh pr view {} --json number,title,url,state,author,labels,isCrossRepository",
-                pull.number
+                "gh pr view {} --repo {} --json number,title,url,state,author,labels,isCrossRepository",
+                pull.number, repo.repository
             );
             assert!(crate::routine_tools::allows(
                 "Bash",
@@ -342,12 +350,15 @@ fn the_turn(note: &RoutineLetter, repos: &[&Repo], gh: &mut FakeGh) -> Ran {
             if !security_pull(&stands, &repo.repository) {
                 continue;
             }
-            let said = claimed(json!({
-                "repository": repo.repository,
-                "number": stands.number,
-                "url": stands.url(&repo.repository),
-                "title": stands.title,
-            }))
+            let said = claimed(
+                orchestrator.at(),
+                json!({
+                    "repository": repo.repository,
+                    "number": stands.number,
+                    "url": stands.url(&repo.repository),
+                    "title": stands.title,
+                }),
+            )
             .expect("the claim");
             ran.claimed
                 .push((repo.repository.clone(), stands.number, said));
@@ -543,12 +554,16 @@ fn the_dependabot_routine_considers_only_open_security_pulls_from_aronpc_and_mqx
     // owner whose repository maps to a project — asked for directly, this
     // pull request is a card. What kept it out of the turn's claims is
     // the instruction's own words, and nothing else.
-    let taken = claimed(json!({
-        "repository": "jholhewres/foreign-1633",
-        "number": 9,
-        "url": "https://github.com/jholhewres/foreign-1633/pull/9",
-        "title": "Not ours",
-    }))
+    let reaching = crate::routine_pull_cards::tests::Orchestrator::linked(&[&foreign.project]);
+    let taken = claimed(
+        reaching.at(),
+        json!({
+            "repository": "jholhewres/foreign-1633",
+            "number": 9,
+            "url": "https://github.com/jholhewres/foreign-1633/pull/9",
+            "title": "Not ours",
+        }),
+    )
     .expect("the product reads no owner: the instruction does");
     assert_eq!(
         taken["claimed"],
@@ -850,6 +865,7 @@ fn the_dependabot_routine_cannot_start_work_merge_or_approve() {
         "devflow_plan",
     ] {
         let refused = asked(
+            std::path::Path::new("/"),
             method,
             json!({ "name": "anyone", "cardId": card, "columnId": "col_1" }),
         );

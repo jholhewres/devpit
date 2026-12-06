@@ -221,16 +221,15 @@ fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
             .map_err(|err| err.message);
     }
     // A pull request claimed as a card: the one write a routine's turn may
-    // make, and of no project the asker stands in — the repository's own
-    // git origin picks the board, which is what makes the destination safe
-    // to derive rather than ask for. Answered before the method list, as
-    // `status` and `pair` are: the routine's limits classify every listed
-    // route read or write, and this one they name apart.
+    // make. The repository's own git origin picks the board, which is what
+    // makes the destination safe to derive rather than ask for, and the
+    // project the asker stands in bounds it: its own board, or for an
+    // orchestrator one it is linked to. Answered before the method list:
+    // the routine's limits classify every listed route read or write, and
+    // this one they name apart.
     if asked.method == crate::routine_pull_cards::METHOD {
-        let projects = crate::projects::project_list_plain_now()
-            .map_err(said)?
-            .projects;
-        return crate::routine_pull_cards::claim(app, &projects, &asked.params);
+        let (projects, here) = asker(asked)?;
+        return crate::routine_pull_cards::claim(app, &projects, &here, &asked.params);
     }
     if !METHODS.contains(&asked.method.as_str()) {
         return Err(format!(
@@ -238,7 +237,13 @@ fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
             asked.method
         ));
     }
-    // Found from the files git keeps; git is asked only when they do not say.
+    let (projects, here) = asker(asked)?;
+    respond_in(app, &projects, &here, asked)
+}
+
+/// Every project, and the one the asker stands in: found from the files git
+/// keeps; git is asked only when they do not say.
+fn asker(asked: &Asked) -> Result<(Vec<Project>, Project), String> {
     let cwd = Path::new(&asked.cwd);
     let mut projects = crate::projects::project_list_plain_now()
         .map_err(said)?
@@ -259,7 +264,7 @@ fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
                 })?
         }
     };
-    respond_in(app, &projects, &here, asked)
+    Ok((projects, here))
 }
 
 /// A method asked by the agent standing in `here`, among `projects`.
