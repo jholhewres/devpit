@@ -779,7 +779,10 @@ export const commands = {
 	 *  `offset_minutes` from UTC, reads them.
 	 */
 	schedulesList: (projectId: string, zone: string, offsetMinutes: number) => typedError<Schedules, RpcError>(__TAURI_INVOKE("schedules_list", { projectId, zone, offsetMinutes })),
-	/**  `schedule.routine_save` — a routine the person set, new or changed. */
+	/**
+	 *  `schedule.routine_save` — a routine the person set, new or changed: a
+	 *  free prompt on a cadence, or one of the four warnings carried over.
+	 */
 	scheduleRoutineSave: (projectId: string, id: string | null, routine: Routine) => typedError<Schedules, RpcError>(__TAURI_INVOKE("schedule_routine_save", { projectId, id, routine })),
 	/**  `schedule.routine_pause` — a routine paused or resumed. */
 	scheduleRoutinePause: (projectId: string, id: string, pause: boolean) => typedError<Schedules, RpcError>(__TAURI_INVOKE("schedule_routine_pause", { projectId, id, pause })),
@@ -2479,6 +2482,19 @@ export type Briefing = {
 	since: number | null,
 	lines: string[],
 };
+
+/**  When a routine runs: at one time on some days, or every so many minutes. */
+export type Cadence = 
+/**
+ *  Minutes since midnight on `days` (0 = Sunday; empty is every day) in
+ *  `zone`, which sits `offset_minutes` from UTC as the window last saw it.
+ */
+{ kind: "fixed"; minute: number; days: number[]; zone: string; offsetMinutes: number } | 
+/**
+ *  Every `every_minutes` minutes, never fewer than
+ *  [`LEAST_INTERVAL_MINUTES`]: a day holds at most [`MOST_RUNS_A_DAY`].
+ */
+{ kind: "interval"; everyMinutes: number };
 
 /**
  *  Card dates and reminders as a calendar on devpit.app, for a calendar app
@@ -5962,21 +5978,19 @@ export type Removed = {
 /**  Who said it. */
 export type Role = "user" | "assistant" | "system";
 
-/**  A routine as the person set it. */
-export type Routine = {
-	kind: RoutineKind,
-	/**  Minutes since midnight, local time. */
-	minute: number,
-	/**  Days it runs, 0 = Sunday. Empty is every day. */
-	days: number[],
-	/**  The zone the time is in, as the window named it. */
-	zone: string,
-	/**
-	 *  That zone's offset from UTC in minutes, as the window last saw it:
-	 *  the process has no time zone database, the window does.
-	 */
-	offsetMinutes: number,
-};
+/**
+ *  A routine as the person set it: the free prompt the orchestrator is to
+ *  run, or one of the four warnings carried over from the closed format —
+ *  kept as the warning it was, and rewritten on disk only when the person
+ *  saves the routine anew.
+ */
+export type Routine = 
+/**  A free prompt, run on one cadence. */
+{ kind: "prompt"; 
+/**  What the orchestrator is told, in the person's own words. */
+prompt: string; cadence: Cadence } | 
+/**  One of the four warnings, preserved: it still only tells. */
+{ kind: "warning"; warning: RoutineKind; minute: number; days: number[]; zone: string; offsetMinutes: number };
 
 /**  What a routine tells when it runs. */
 export type RoutineKind = 
@@ -5988,6 +6002,29 @@ export type RoutineKind =
 "prs" | 
 /**  Cards waiting in a lane whose role is check. */
 "review";
+
+/**
+ *  How a routine's runs stand: what the person needs to see of what
+ *  happened, what waits and what stopped it.
+ */
+export type RoutineRuns = {
+	/**  A run whose time came and has not run yet. */
+	pending: boolean,
+	/**  Runs that failed since the last one that did not. */
+	failures: number,
+	/**
+	 *  Runs so far today, counted in the window's zone's day — the
+	 *  orchestrator's one day, whatever zone a routine is timed in.
+	 */
+	today: number,
+	/**
+	 *  The day's ceiling ([`MOST_RUNS_A_DAY`]) was reached: no more runs
+	 *  until tomorrow.
+	 */
+	capped: boolean,
+	/**  The conversations this routine started, by id. */
+	conversations: string[],
+};
 
 export type RpcError = {
 	code: ErrorCode,
@@ -6115,10 +6152,12 @@ export type Schedule = {
 	/**  A reminder's card, `#42`. */
 	cardNumber: number | null,
 	/**  A routine's settings; none for a reminder, which goes off once. */
-	routine: Routine | null,
+	routine: Warning | null,
 	state: ScheduleState,
 	/**  When a routine last ran. */
 	lastRun: number | null,
+	/**  A routine's runs; none for a reminder. */
+	runs: RoutineRuns | null,
 };
 
 /**  What a row is: a card's date, or a routine. */
@@ -6130,7 +6169,7 @@ export type ScheduleKind = "reminder" | "routine";
  */
 export type ScheduleProposal = {
 	id: string,
-	routine: Routine | null,
+	routine: Warning | null,
 	reminder: ProposedReminder | null,
 	/**  Why, in the orchestrator's words. */
 	why: string,
@@ -6894,6 +6933,8 @@ export type Thread = {
 	lastAt: number | null,
 	/**  The folder its turns run in, when it is not the project's own. */
 	cwd?: string | null,
+	/**  The routine that started this conversation, by id, when one did. */
+	routine?: string | null,
 	marks?: ConversationMarks,
 };
 
@@ -6983,7 +7024,9 @@ export type TurnFrom =
 /**  devpit's Remote, on another device. */
 { kind: "remote" } | 
 /**  The chat paired with devpit on a channel, by the channel's id. */
-{ kind: "channel"; id: string };
+{ kind: "channel"; id: string } | 
+/**  A routine the person set, by its id: the routine's own turn. */
+{ kind: "routine"; id: string };
 
 /**  Checkboxes under a heading other than `## Acceptance criteria`. */
 export type UnreadCriteria = {
@@ -7096,6 +7139,25 @@ export type Waiting = {
 	notices: Notice[],
 	/**  True when the page filled, so there may be another behind it. */
 	more: boolean,
+};
+
+/**
+ *  One of the four warnings as the closed format kept it: all a routine
+ *  could be before free prompts, and all a carried one still is.
+ */
+export type Warning = {
+	kind: RoutineKind,
+	/**  Minutes since midnight, local time. */
+	minute: number,
+	/**  Days it runs, 0 = Sunday. Empty is every day. */
+	days: number[],
+	/**  The zone the time is in, as the window named it. */
+	zone: string,
+	/**
+	 *  That zone's offset from UTC in minutes, as the window last saw it:
+	 *  the process has no time zone database, the window does.
+	 */
+	offsetMinutes: number,
 };
 
 /**  The circumstances of a run, as the screen reads them. */

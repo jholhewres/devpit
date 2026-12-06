@@ -6,18 +6,19 @@
 //! The heartbeat speaks only when it found something it did not say at its
 //! last beat: nothing found is silence, and a thing still there is said once.
 //! What it and the routines say goes to the bell, the person's channels and,
-//! when devpit is behind, the system. Nothing here starts work.
+//! when devpit is behind, the system. A free prompt is the one thing that
+//! starts work: its due run is handed to the session bus as the routine's
+//! own turn ([`crate::routine_delivery`]).
 
 use std::path::Path;
 use std::time::Duration;
 
 use devpit_core::Store;
-use devpit_rpc::{ChannelEvent, Heartbeat, Project, RoutineKind, RpcError};
+use devpit_rpc::{ChannelEvent, Heartbeat, Kept, Project, Routine, RoutineKind, RpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use crate::schedules::Kept;
 use crate::session_locale::SessionLocale;
 
 /// What the bell files the assistant's notices under.
@@ -114,14 +115,18 @@ pub(crate) fn notices(new: &[&Finding]) -> Vec<(Vec<String>, Option<String>)> {
 }
 
 /// The routines whose time came by `now`, paused ones left: each moved to its
-/// next run, and answered with when it last ran before.
+/// next run, and answered with when it last ran before. A free prompt is not
+/// told as a notice: its run is a turn to its orchestrator, not words here.
 pub(crate) fn due(all: &mut [Kept], now: i64) -> Vec<(RoutineKind, Option<i64>)> {
     all.iter_mut()
         .filter(|kept| !kept.paused && kept.next_at.is_some_and(|at| at <= now))
-        .map(|kept| {
+        .filter_map(|kept| {
+            let Routine::Warning { warning, .. } = &kept.routine else {
+                return None;
+            };
             let before = kept.last_run.replace(now);
-            kept.next_at = Some(crate::schedules::next_run(&kept.routine, now));
-            (kept.routine.kind, before)
+            kept.next_at = Some(crate::routine_schedule::next_run(&kept.routine, now));
+            Some((*warning, before))
         })
         .collect()
 }
@@ -412,9 +417,15 @@ fn tick(app: &AppHandle, now: i64) {
     let beat = settings(&store);
     for here in projects.iter().filter(|one| one.orchestrator.is_some()) {
         let folder = Path::new(&here.root_path);
-        let mut all = crate::schedules::routines(&store, folder);
-        let ran = due(&mut all, now);
-        if !ran.is_empty() && crate::schedules::keep_routines(&store, folder, &all).is_ok() {
+        // Due warnings move their routine on under the one hand, so a
+        // routine the person saves, pauses or deletes while one runs is
+        // kept, not written over by the clock's own write.
+        let Ok((ran, _)) =
+            crate::schedules_boundary::rework(&store, folder, |all| Ok(due(all, now)))
+        else {
+            continue;
+        };
+        if !ran.is_empty() {
             for (kind, before) in ran {
                 let since = before.unwrap_or(now - 86_400);
                 let lines = report(kind, here, &projects, since);
@@ -429,6 +440,13 @@ fn tick(app: &AppHandle, now: i64) {
             }
             let _ = app.emit(crate::schedules::CHANGED, &here.id);
         }
+        // A free prompt is not told as a notice: its due run is the
+        // routine's own turn, a letter the session bus delivers in the
+        // conversation its execution opened. A pause holds every letter and
+        // moves no due time, so what came due under one is one execution
+        // when it lifts.
+        let window = crate::schedules::window(&store, folder);
+        crate::routine_delivery::clock(app, &store, folder, &here.id, (&window.0, window.1), now);
         // Paused, the heartbeat holds what it would say until the pause ends.
         let last = beat_of(&store, folder);
         if crate::pausing::paused()
@@ -544,3 +562,9 @@ pub async fn assistant_heartbeat_set(heartbeat: Heartbeat) -> Result<Heartbeat, 
 #[cfg(test)]
 #[path = "assistant_watch_tests.rs"]
 mod tests;
+
+/// The Dependabot case proved as one flow, off the network: the clock's own
+/// path, with the model's half played from fixtures.
+#[cfg(test)]
+#[path = "routine_proof_tests.rs"]
+mod routine_proof;

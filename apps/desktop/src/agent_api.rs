@@ -47,6 +47,11 @@ pub(crate) struct Asked {
     /// from an older server, which is English.
     #[serde(default)]
     pub locale: Option<String>,
+    /// Where the asking turn came from, when it is one of devpit's own — a
+    /// routine's, carried in the environment its processes inherited.
+    /// Transport only: what an origin allows is decided where it is read.
+    #[serde(default, rename = "turnOrigin")]
+    pub turn_origin: Option<String>,
 }
 
 impl Asked {
@@ -191,6 +196,10 @@ pub(crate) fn shows_activity(method: &str) -> bool {
 }
 
 fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
+    // Before any route: a routine's limits are the door's, not the tool
+    // list its turn was started with — a route called by name meets them
+    // the same as one offered as a tool.
+    crate::routine_limits::may_ask(asked.turn_origin.as_deref(), &asked.method)?;
     if asked.method == "methods" {
         return Ok(json!(METHODS.as_slice()));
     }
@@ -211,13 +220,30 @@ fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
             .map(|pairing| json!(pairing))
             .map_err(|err| err.message);
     }
+    // A pull request claimed as a card: the one write a routine's turn may
+    // make. The repository's own git origin picks the board, which is what
+    // makes the destination safe to derive rather than ask for, and the
+    // project the asker stands in bounds it: its own board, or for an
+    // orchestrator one it is linked to. Answered before the method list:
+    // the routine's limits classify every listed route read or write, and
+    // this one they name apart.
+    if asked.method == crate::routine_pull_cards::METHOD {
+        let (projects, here) = asker(asked)?;
+        return crate::routine_pull_cards::claim(app, &projects, &here, &asked.params);
+    }
     if !METHODS.contains(&asked.method.as_str()) {
         return Err(format!(
             "devpit does not answer `{}` — `devpit-agent methods` lists what it does",
             asked.method
         ));
     }
-    // Found from the files git keeps; git is asked only when they do not say.
+    let (projects, here) = asker(asked)?;
+    respond_in(app, &projects, &here, asked)
+}
+
+/// Every project, and the one the asker stands in: found from the files git
+/// keeps; git is asked only when they do not say.
+fn asker(asked: &Asked) -> Result<(Vec<Project>, Project), String> {
     let cwd = Path::new(&asked.cwd);
     let mut projects = crate::projects::project_list_plain_now()
         .map_err(said)?
@@ -238,7 +264,7 @@ fn respond(app: Option<&AppHandle>, asked: &Asked) -> Result<Value, String> {
                 })?
         }
     };
-    respond_in(app, &projects, &here, asked)
+    Ok((projects, here))
 }
 
 /// A method asked by the agent standing in `here`, among `projects`.
@@ -256,6 +282,7 @@ fn respond_in(
         author: asked.author.clone(),
         config_dir: asked.config_dir.clone(),
         locale: asked.locale.clone(),
+        turn_origin: asked.turn_origin.clone(),
     };
     let text = |name: &str| {
         asked
@@ -548,6 +575,7 @@ fn respond_in(
         author: asked.author.clone(),
         config_dir: asked.config_dir.clone(),
         locale: asked.locale.clone(),
+        turn_origin: asked.turn_origin.clone(),
     };
     let text = |name: &str| {
         asked

@@ -4,7 +4,9 @@
 //! rejects an unknown one before doing any work, and a turn that fails on its
 //! first line looks, from the window, like an agent that never answered.
 
+use crate::driver::Driver;
 use crate::talk::Say;
+use crate::AgentError;
 
 /// The arguments a chat turn is started with.
 ///
@@ -57,9 +59,23 @@ pub(crate) fn argv(turn: &Say<'_>) -> Vec<String> {
     if let Some(config) = turn.mcp_config {
         argv.push(format!("--mcp-config={config}"));
     }
-    if let Some(mode) = turn.permission {
+    // A turn that names its tools is confined to them (measured on 2.1.337):
+    // no settings file of the person's, so no allow rule of theirs answers
+    // before the prompt; no MCP server but `--mcp-config`'s; and no mode,
+    // so every call asks — acceptEdits would wave some commands through.
+    let confined = !turn.allowed.is_empty();
+    if confined {
+        argv.push("--restricted".to_owned());
+        argv.push("--strict-mcp-config".to_owned());
+    }
+    if let Some(mode) = turn.permission.filter(|_| !confined) {
         argv.push("--permission-mode".to_owned());
         argv.push(mode.to_owned());
+    }
+    // The only built-in tools the turn is offered, by name: `--tools` takes
+    // no rule. One `=` each, like the refusals below.
+    for tool in turn.allowed {
+        argv.push(format!("--tools={tool}"));
     }
     // One `=` each, like the folders below: a rule can hold a space.
     for tool in turn.disallowed {
@@ -70,8 +86,9 @@ pub(crate) fn argv(turn: &Say<'_>) -> Vec<String> {
         argv.push(effort.to_owned());
     }
     // One `=` each: the flag takes several folders, and written apart it would
-    // swallow whatever came after it.
-    for dir in turn.add_dirs {
+    // swallow whatever came after it. None for a confined turn: the CLI runs a
+    // read-only command in any folder it was given without asking.
+    for dir in turn.add_dirs.iter().filter(|_| !confined) {
         argv.push(format!("--add-dir={dir}"));
     }
     if let Some(name) = turn.name {
@@ -80,6 +97,19 @@ pub(crate) fn argv(turn: &Say<'_>) -> Vec<String> {
     }
 
     argv
+}
+
+/// A turn that names the only tools it may be offered can run only on a
+/// driver that imposes the list. Any other is refused here, before the CLI
+/// is started: running it with every tool is the one failure a routine must
+/// not have.
+pub(crate) fn tools_gate(driver: &dyn Driver, turn: &Say<'_>) -> Result<(), AgentError> {
+    if turn.allowed.is_empty() || driver.allowlists_tools() {
+        return Ok(());
+    }
+    Err(AgentError::Unreadable(
+        "this CLI cannot be handed a tool list, so the turn was refused".to_owned(),
+    ))
 }
 
 /// Claude Code leaves its Artifact tools out of a printing session unless
