@@ -9,7 +9,7 @@ use std::cell::Cell;
 
 use devpit_rpc::{Ask, Cadence, Kept, Routine, TurnEnd};
 
-use super::{deliver_in_order, marked, unmarked, RoutineDeliveryResult};
+use super::{busy_in, deliver_in_order, marked, unmarked, RoutineDeliveryResult};
 use crate::routine_delivery::{after_handoff, landed, step};
 use crate::routine_runs;
 use crate::routine_schedule::saved;
@@ -345,6 +345,7 @@ fn a_refused_handoff_never_sends_the_turn_nor_counts_a_failure() {
     let sent = Cell::new(false);
     let came = deliver_in_order(
         &attempt,
+        || false,
         a_turn_ok,
         || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
         |_| sent.set(true),
@@ -376,6 +377,7 @@ fn a_refused_handoff_never_sends_the_turn_nor_counts_a_failure() {
     let sent = Cell::new(false);
     let came = deliver_in_order(
         &attempt,
+        || false,
         a_turn_ok,
         || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
         |_| sent.set(true),
@@ -416,6 +418,7 @@ fn a_refused_handoff_through_the_deliverys_settle_counts_nothing_on_disk() {
     // is the real failure counter, and a refusal calls it not at all.
     let came = deliver_in_order(
         &attempt,
+        || false,
         a_turn_ok,
         || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
         |_| {},
@@ -433,6 +436,7 @@ fn a_refused_handoff_through_the_deliverys_settle_counts_nothing_on_disk() {
     // is real, and only the refusal is silent.
     let came = deliver_in_order(
         &attempt,
+        || false,
         || Err("the letter never left".to_owned()),
         || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
         |_| {},
@@ -445,4 +449,67 @@ fn a_refused_handoff_through_the_deliverys_settle_counts_nothing_on_disk() {
         after.of[&id].failures, 1,
         "a letter that never left counts through the same settle"
     );
+}
+
+/// A busy orchestrator makes a routine wait: a turn in flight in any of its
+/// conversations — the person's, not the routine's — holds the letter
+/// before the bus claims it, so nothing is marked out, sent or counted, and
+/// the next clock hands the same attempt, which goes once the orchestrator
+/// is free.
+#[test]
+fn a_busy_orchestrator_makes_a_routine_wait_for_the_next_clock() {
+    let talking = crate::chat::Talking::default();
+    let steering = crate::steering::Steering::default();
+    let persons = talking.begin("conv-person", &steering).expect("a turn");
+    let orchestrators = ["conv-routine-earlier", "conv-person"];
+    assert!(
+        busy_in(&talking, orchestrators),
+        "the person's turn is in flight"
+    );
+    assert!(
+        !busy_in(&talking, ["conv-elsewhere"]),
+        "another project's conversations hold nothing"
+    );
+
+    let (dir, store) = state();
+    let folder = dir.path();
+    let all = on_disk(&store, folder);
+    let id = all[0].id.clone();
+    let due = all[0].next_at.expect("a next run");
+    let ones = step(&store, folder, ZONE, false, due).expect("step");
+    let attempt = ones[0].pending.attempt.clone();
+
+    let (handed, sent) = (Cell::new(false), Cell::new(false));
+    let came = deliver_in_order(
+        &attempt,
+        || busy_in(&talking, orchestrators),
+        a_turn_ok,
+        || {
+            handed.set(true);
+            marked(&store, folder, &id, &attempt).map_err(|err| err.message)
+        },
+        |_| sent.set(true),
+    );
+    assert_eq!(came, RoutineDeliveryResult::Busy, "the routine waits");
+    assert!(
+        !handed.get() && !sent.get(),
+        "nothing marked out, nothing sent"
+    );
+    let after = routine_runs::read(&store, folder);
+    let waiting = after.of[&id].pending.as_ref().expect("the execution waits");
+    assert!(!waiting.delivered && waiting.attempt == attempt);
+    assert_eq!(after.of[&id].failures, 0, "waiting counts nothing");
+
+    // Free again: the same attempt goes, once.
+    drop(persons);
+    let came = deliver_in_order(
+        &attempt,
+        || busy_in(&talking, orchestrators),
+        a_turn_ok,
+        || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
+        |_| sent.set(true),
+    );
+    assert_eq!(came, RoutineDeliveryResult::Delivered);
+    assert!(sent.get(), "the waited letter went");
+    super::super::bus().unclaim(&attempt);
 }

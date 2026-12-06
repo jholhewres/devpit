@@ -36,8 +36,10 @@ pub(crate) struct RoutineLetter {
 pub(crate) enum RoutineDeliveryResult {
     /// Out: its turn runs, and `settled` is called with how it ended.
     Delivered,
-    /// Its own turn, from the tick that handed it, still runs: this one
-    /// waits, and nothing counts.
+    /// Its own turn, from the tick that handed it, still runs — or the
+    /// orchestrator has a turn in flight in any of its conversations, the
+    /// person's included: this one waits for the next clock, and nothing
+    /// counts.
     Busy,
     /// The mark refused it — the routine paused, deleted, or its attempt
     /// replaced between the step and the mark: no turn begins, nothing
@@ -102,6 +104,7 @@ pub(crate) fn deliver_routine(
     let (conversation, execution) = (letter.conversation.clone(), letter.execution.clone());
     deliver_in_order(
         &letter.execution,
+        || orchestrator_busy(app, &letter.project),
         || {
             crate::remote_talk::where_of(&letter.project, &letter.conversation).and_then(
                 |(history, orchestrator, root)| {
@@ -136,18 +139,20 @@ pub(crate) fn deliver_routine(
     )
 }
 
-/// One letter's delivery, in the one order it keeps: the execution claimed
-/// on the bus, the turn built, the handoff marked, and only then the turn
-/// sent. The send is handed in — production spawns the chat's turn — so
-/// the order itself is what a test can hold: a refused handoff reaches no
-/// send at all, and the claim it leaves behind comes off.
+/// One letter's delivery, in the one order it keeps: a busy orchestrator
+/// waited for, the execution claimed on the bus, the turn built, the
+/// handoff marked, and only then the turn sent. The send is handed in —
+/// production spawns the chat's turn — so the order itself is what a test
+/// can hold: a busy orchestrator or a refused handoff reaches no send at
+/// all, and the claim a refusal leaves behind comes off.
 fn deliver_in_order(
     execution: &str,
+    busy: impl FnOnce() -> bool,
     turn: impl FnOnce() -> Result<Ask, String>,
     handed: impl FnOnce() -> Result<(), String>,
     send: impl FnOnce(Ask),
 ) -> RoutineDeliveryResult {
-    if !bus().claim(execution) {
+    if busy() || !bus().claim(execution) {
         return RoutineDeliveryResult::Busy;
     }
     let Ok(ask) = turn() else {
@@ -160,6 +165,35 @@ fn deliver_in_order(
     }
     send(ask);
     RoutineDeliveryResult::Delivered
+}
+
+/// Whether `project`, an orchestrator, has a turn in flight in any of its
+/// conversations, the person's included: a routine waits for it, as a
+/// letter to its chat does, rather than run a second turn beside it. What
+/// cannot be read holds nothing — a list that never reads would hold the
+/// routine for good.
+fn orchestrator_busy(app: &tauri::AppHandle, project: &str) -> bool {
+    use tauri::Manager;
+    let Some(talking) = app.try_state::<crate::chat::Talking>() else {
+        return false;
+    };
+    crate::threads::chat_list_now(project.to_owned()).is_ok_and(|listed| {
+        busy_in(
+            &talking,
+            listed.conversations.iter().map(|one| one.id.as_str()),
+        )
+    })
+}
+
+/// Whether any of `conversations` has a turn claimed in `talking`.
+pub(crate) fn busy_in<'a>(
+    talking: &crate::chat::Talking,
+    conversations: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    talking
+        .running
+        .lock()
+        .is_ok_and(|running| conversations.into_iter().any(|id| running.contains_key(id)))
 }
 
 /// The handoff reached the chat: `attempt` marked out on disk, under the
