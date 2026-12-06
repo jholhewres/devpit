@@ -811,16 +811,14 @@ fn the_dependabot_routine_cannot_start_work_merge_or_approve() {
     );
 
     // The environment its processes inherit, which is the origin every gate
-    // reads however deep the turn's process tree grows: the two reads and
-    // the claim, and no write of `gh`'s among them.
+    // reads however deep the turn's process tree grows: the shell alone, and
+    // no write of `gh`'s through it.
     let env = crate::routine_turn::with_origin(Vec::new(), ran.ask.from.as_ref());
     let tools = crate::routine_tools::for_origin(&env);
-    assert_eq!(tools.len(), 3, "two reads and the one claim: {tools:?}");
-    assert!(
-        tools
-            .iter()
-            .all(|tool| !tool.contains("merge") && !tool.contains("approve")),
-        "a write of gh's is offered: {tools:?}"
+    assert_eq!(
+        tools,
+        ["Bash"],
+        "the shell alone, held on the prompt: {tools:?}"
     );
     for forbidden in [
         "gh pr merge 5",

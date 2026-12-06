@@ -740,13 +740,13 @@ fn started_args(named: &'static [&'static str]) -> Vec<String> {
         .collect()
 }
 
-/// A routine names the tools its turn is offered — shell rules included —
-/// and each name reaches the CLI as its own word: nothing is joined, split
-/// or handed to a shell on the way.
+/// A routine names the tools its turn is offered, and each name reaches the
+/// CLI as its own word: nothing is joined, split or handed to a shell on
+/// the way.
 #[cfg(unix)]
 #[test]
 fn a_routine_turn_is_started_with_only_its_named_tools() {
-    const NAMED: &[&str] = &["Bash(gh pr list:*)", "Bash(gh pr view:*)", "Read"];
+    const NAMED: &[&str] = &["Bash", "Read"];
     let said = started_args(NAMED);
     for tool in NAMED {
         assert!(
@@ -772,14 +772,53 @@ fn a_routine_turn_is_started_with_only_its_named_tools() {
 #[test]
 fn an_allowed_tool_list_does_not_remove_explicit_denials() {
     let with = Say {
-        allowed: &["Bash(gh pr list:*)", "Read"],
+        allowed: &["Bash", "Read"],
         disallowed: &["Edit"],
         ..turn(None)
     };
     let said = argv(&with);
-    assert!(said.contains(&"--tools=Bash(gh pr list:*)".to_owned()));
+    assert!(said.contains(&"--tools=Bash".to_owned()));
     assert!(said.contains(&"--tools=Read".to_owned()));
     assert!(said.contains(&"--disallowedTools=Edit".to_owned()));
+}
+
+/// A turn that names its tools runs unwatched, so nothing may answer for
+/// it before its prompt does: none of the person's settings files (their
+/// allow rules), none of their MCP servers, and not their permission mode.
+/// A turn that names none keeps all three.
+#[test]
+fn a_turn_that_names_its_tools_is_confined_to_them() {
+    let confined = argv(&Say {
+        allowed: &["Bash"],
+        permission: Some("acceptEdits"),
+        mcp_config: Some("/devpit/mcp.json"),
+        ..turn(None)
+    });
+    for flag in [
+        "--restricted",
+        "--strict-mcp-config",
+        "--tools=Bash",
+        "--mcp-config=/devpit/mcp.json",
+    ] {
+        assert!(
+            confined.contains(&flag.to_owned()),
+            "{flag} missing: {confined:?}"
+        );
+    }
+    assert!(
+        !confined.iter().any(|one| one == "--permission-mode"),
+        "a confined turn took a permission mode: {confined:?}"
+    );
+    let open = argv(&Say {
+        permission: Some("acceptEdits"),
+        ..turn(None)
+    });
+    assert!(open
+        .windows(2)
+        .any(|two| two == ["--permission-mode", "acceptEdits"]));
+    assert!(!open
+        .iter()
+        .any(|one| one == "--restricted" || one == "--strict-mcp-config"));
 }
 
 /// A driver that cannot impose a tool list refuses the turn before the CLI
