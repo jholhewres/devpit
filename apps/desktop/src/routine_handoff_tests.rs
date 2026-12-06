@@ -9,7 +9,7 @@ use std::cell::Cell;
 
 use devpit_rpc::{Ask, Cadence, Kept, Routine, TurnEnd};
 
-use super::{busy_in, deliver_in_order, marked, unmarked, RoutineDeliveryResult};
+use super::{busy_at, deliver_in_order, marked, unmarked, RoutineDeliveryResult};
 use crate::routine_delivery::{after_handoff, landed, step};
 use crate::routine_runs;
 use crate::routine_schedule::saved;
@@ -455,20 +455,25 @@ fn a_refused_handoff_through_the_deliverys_settle_counts_nothing_on_disk() {
 /// conversations — the person's, not the routine's — holds the letter
 /// before the bus claims it, so nothing is marked out, sent or counted, and
 /// the next clock hands the same attempt, which goes once the orchestrator
-/// is free.
+/// is free. A turn in another project's conversation holds nothing.
 #[test]
 fn a_busy_orchestrator_makes_a_routine_wait_for_the_next_clock() {
     let talking = crate::chat::Talking::default();
     let steering = crate::steering::Steering::default();
-    let persons = talking.begin("conv-person", &steering).expect("a turn");
-    let orchestrators = ["conv-routine-earlier", "conv-person"];
+    let kept = tempfile::tempdir().expect("the orchestrator's sessions");
+    let sessions = kept.path();
+    for conversation in ["conv-routine-earlier", "conv-person"] {
+        std::fs::write(sessions.join(format!("{conversation}.jsonl")), "").expect("kept");
+    }
+    let elsewhere = talking.begin("conv-elsewhere", &steering).expect("a turn");
     assert!(
-        busy_in(&talking, orchestrators),
-        "the person's turn is in flight"
+        !busy_at(&talking, sessions),
+        "another project's turn holds nothing"
     );
+    let persons = talking.begin("conv-person", &steering).expect("a turn");
     assert!(
-        !busy_in(&talking, ["conv-elsewhere"]),
-        "another project's conversations hold nothing"
+        busy_at(&talking, sessions),
+        "the person's turn is in flight"
     );
 
     let (dir, store) = state();
@@ -482,7 +487,7 @@ fn a_busy_orchestrator_makes_a_routine_wait_for_the_next_clock() {
     let (handed, sent) = (Cell::new(false), Cell::new(false));
     let came = deliver_in_order(
         &attempt,
-        || busy_in(&talking, orchestrators),
+        || busy_at(&talking, sessions),
         a_turn_ok,
         || {
             handed.set(true);
@@ -501,10 +506,10 @@ fn a_busy_orchestrator_makes_a_routine_wait_for_the_next_clock() {
     assert_eq!(after.of[&id].failures, 0, "waiting counts nothing");
 
     // Free again: the same attempt goes, once.
-    drop(persons);
+    drop((persons, elsewhere));
     let came = deliver_in_order(
         &attempt,
-        || busy_in(&talking, orchestrators),
+        || busy_at(&talking, sessions),
         a_turn_ok,
         || marked(&store, folder, &id, &attempt).map_err(|err| err.message),
         |_| sent.set(true),

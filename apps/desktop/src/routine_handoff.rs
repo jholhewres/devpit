@@ -170,30 +170,26 @@ fn deliver_in_order(
 /// Whether `project`, an orchestrator, has a turn in flight in any of its
 /// conversations, the person's included: a routine waits for it, as a
 /// letter to its chat does, rather than run a second turn beside it. What
-/// cannot be read holds nothing — a list that never reads would hold the
+/// cannot be read holds nothing — a check that never reads would hold the
 /// routine for good.
 fn orchestrator_busy(app: &tauri::AppHandle, project: &str) -> bool {
     use tauri::Manager;
     let Some(talking) = app.try_state::<crate::chat::Talking>() else {
         return false;
     };
-    crate::threads::chat_list_now(project.to_owned()).is_ok_and(|listed| {
-        busy_in(
-            &talking,
-            listed.conversations.iter().map(|one| one.id.as_str()),
-        )
-    })
+    crate::projects::project_home(project).is_ok_and(|home| busy_at(&talking, &home.sessions()))
 }
 
-/// Whether any of `conversations` has a turn claimed in `talking`.
-pub(crate) fn busy_in<'a>(
-    talking: &crate::chat::Talking,
-    conversations: impl IntoIterator<Item = &'a str>,
-) -> bool {
-    talking
-        .running
-        .lock()
-        .is_ok_and(|running| conversations.into_iter().any(|id| running.contains_key(id)))
+/// Whether a turn claimed in `talking` is one of the conversations kept in
+/// `sessions`: only the turns in flight are looked up — a few at most —
+/// never the orchestrator's whole past.
+pub(crate) fn busy_at(talking: &crate::chat::Talking, sessions: &Path) -> bool {
+    talking.running.lock().is_ok_and(|running| {
+        running.keys().any(|conversation| {
+            devpit_core::home::plain_id(conversation)
+                && sessions.join(format!("{conversation}.jsonl")).is_file()
+        })
+    })
 }
 
 /// The handoff reached the chat: `attempt` marked out on disk, under the
