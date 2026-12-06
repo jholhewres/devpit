@@ -86,8 +86,9 @@ pub(crate) fn argv(turn: &Say<'_>) -> Vec<String> {
         argv.push(effort.to_owned());
     }
     // One `=` each: the flag takes several folders, and written apart it would
-    // swallow whatever came after it.
-    for dir in turn.add_dirs {
+    // swallow whatever came after it. None for a confined turn: the CLI runs a
+    // read-only command in any folder it was given without asking.
+    for dir in turn.add_dirs.iter().filter(|_| !confined) {
         argv.push(format!("--add-dir={dir}"));
     }
     if let Some(name) = turn.name {
