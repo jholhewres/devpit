@@ -54,19 +54,152 @@ pub(crate) fn for_origin(env: &[(String, String)]) -> &'static [&'static str] {
 }
 
 /// Whether the routine's shell may run `command`: `gh pr list` or
-/// `gh pr view`, by name and subcommand, and no argument that carries the
-/// shell — no `$`, backtick, `;`, `|`, `&`, redirection or line break — so
-/// nothing rides the named command that was not named.
+/// `gh pr view`, by name and subcommand, each flag one this module names
+/// with a value of the shape it takes, and nothing of the shell's.
+///
+/// Every word is held to a charset with no quote, `$`, backtick, `;`, `|`,
+/// `&`, redirection, glob, tilde or line break, so the words the shell
+/// splits are the words read here. Of `gh`'s own flags, those that run
+/// something or reach elsewhere are absent — `--jq` and `--template`
+/// evaluate an expression, and `env` reads the environment, tokens and
+/// all; `--web` opens a browser — and `--repo` names a repository on
+/// github.com only.
 pub(crate) fn shell_runs(command: &str) -> bool {
-    if command.contains(['\n', '\r']) {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    if command.contains(['\n', '\r']) || !words.iter().all(|word| plain(word)) {
         return false;
     }
-    let mut words = command.split_whitespace();
-    let named = matches!(
-        (words.next(), words.next(), words.next()),
-        (Some("gh"), Some("pr"), Some("list" | "view"))
-    );
-    named && words.all(|word| !word.contains(['$', '`', ';', '|', '&', '<', '>']))
+    match words.as_slice() {
+        ["gh", "pr", "list", rest @ ..] => flags_hold(rest, LIST, false),
+        ["gh", "pr", "view", rest @ ..] => flags_hold(rest, VIEW, true),
+        _ => false,
+    }
+}
+
+/// How a flag's value is read: the shape it must have, or none taken.
+#[derive(Clone, Copy)]
+enum Takes {
+    Nothing,
+    Count,
+    Fields,
+    Repository,
+    Text,
+}
+
+/// `gh pr list`'s flags a routine may pass, long and short.
+const LIST: &[(&str, &str, Takes)] = &[
+    ("--state", "-s", Takes::Text),
+    ("--limit", "-L", Takes::Count),
+    ("--author", "-A", Takes::Text),
+    ("--assignee", "-a", Takes::Text),
+    ("--label", "-l", Takes::Text),
+    ("--search", "-S", Takes::Text),
+    ("--base", "-B", Takes::Text),
+    ("--head", "-H", Takes::Text),
+    ("--app", "", Takes::Text),
+    ("--draft", "-d", Takes::Nothing),
+    ("--json", "", Takes::Fields),
+    ("--repo", "-R", Takes::Repository),
+];
+
+/// `gh pr view`'s flags a routine may pass, long and short.
+const VIEW: &[(&str, &str, Takes)] = &[
+    ("--comments", "-c", Takes::Nothing),
+    ("--json", "", Takes::Fields),
+    ("--repo", "-R", Takes::Repository),
+];
+
+/// Whether a word holds only what the shell passes through as written.
+fn plain(word: &str) -> bool {
+    word.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '-' | '_' | '.' | ',' | ':' | '/' | '=' | '@' | '+')
+    })
+}
+
+/// Whether `words`, after the subcommand, are flags of `known` with values
+/// of their shape and, when `target` allows it, one pull request: by
+/// number or by its github.com URL.
+fn flags_hold(words: &[&str], known: &[(&str, &str, Takes)], target: bool) -> bool {
+    let mut words = words.iter();
+    let mut targets = 0;
+    while let Some(word) = words.next() {
+        if !word.starts_with('-') {
+            targets += 1;
+            if !target || targets > 1 || !pull_request(word) {
+                return false;
+            }
+            continue;
+        }
+        let (name, inline) = match word.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value)),
+            Some(_) => return false,
+            None => (*word, None),
+        };
+        let Some(&(_, _, takes)) = known
+            .iter()
+            .find(|(long, short, _)| name == *long || (!short.is_empty() && name == *short))
+        else {
+            return false;
+        };
+        let held = match (takes, inline) {
+            (Takes::Nothing, None) => true,
+            (Takes::Nothing, Some(_)) => false,
+            (takes, Some(value)) => value_holds(takes, value),
+            (takes, None) => words.next().is_some_and(|value| value_holds(takes, value)),
+        };
+        if !held {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `value` has the shape `takes` asks for.
+fn value_holds(takes: Takes, value: &str) -> bool {
+    if value.is_empty() || value.starts_with('-') {
+        return false;
+    }
+    match takes {
+        Takes::Nothing => false,
+        Takes::Count => value.bytes().all(|b| b.is_ascii_digit()),
+        Takes::Fields => value
+            .split(',')
+            .all(|field| !field.is_empty() && field.bytes().all(|b| b.is_ascii_alphabetic())),
+        Takes::Repository => repository(value.strip_prefix("github.com/").unwrap_or(value)),
+        Takes::Text => true,
+    }
+}
+
+/// Whether `value` is `OWNER/REPO`, nothing before or after it.
+fn repository(value: &str) -> bool {
+    let named = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with(['-', '.'])
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    matches!(value.split_once('/'), Some((owner, name)) if named(owner) && named(name))
+}
+
+/// Whether `word` names one pull request: its number, or its URL on
+/// github.com.
+fn pull_request(word: &str) -> bool {
+    let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    if number(word) {
+        return true;
+    }
+    let Some(path) = word.strip_prefix("https://github.com/") else {
+        return false;
+    };
+    let mut parts = path.splitn(4, '/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(owner), Some(name), Some("pull"), Some(n)) => {
+            repository(&format!("{owner}/{name}")) && number(n)
+        }
+        _ => false,
+    }
 }
 
 /// Whether a permission prompt for `tool` with `input` is allowed: the two
