@@ -788,10 +788,12 @@ fn an_allowed_tool_list_does_not_remove_explicit_denials() {
 /// A turn that names none keeps all three.
 #[test]
 fn a_turn_that_names_its_tools_is_confined_to_them() {
+    let projects = ["/work/api".to_owned()];
     let confined = argv(&Say {
         allowed: &["Bash"],
         permission: Some("acceptEdits"),
         mcp_config: Some("/devpit/mcp.json"),
+        add_dirs: &projects,
         ..turn(None)
     });
     for flag in [
@@ -809,10 +811,18 @@ fn a_turn_that_names_its_tools_is_confined_to_them() {
         !confined.iter().any(|one| one == "--permission-mode"),
         "a confined turn took a permission mode: {confined:?}"
     );
+    // The CLI reads a folder it was given without asking: a confined turn is
+    // given none beyond its own.
+    assert!(
+        !confined.iter().any(|one| one.starts_with("--add-dir")),
+        "a confined turn was given other folders: {confined:?}"
+    );
     let open = argv(&Say {
         permission: Some("acceptEdits"),
+        add_dirs: &projects,
         ..turn(None)
     });
+    assert!(open.contains(&"--add-dir=/work/api".to_owned()));
     assert!(open
         .windows(2)
         .any(|two| two == ["--permission-mode", "acceptEdits"]));

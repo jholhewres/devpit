@@ -1,9 +1,10 @@
 //! The tools a routine's turn runs with: two read-only `gh` commands and
 //! the one card claim — and nothing else, on every layer that can refuse.
 //! One thing gets past the prompt: Claude Code runs a read-only command
-//! inside the turn's own folder, the orchestrator's, without asking
-//! (`ls`, `cat`), whatever the permission mode — measured on 2.1.337.
-//! It reads that folder, and writes and reaches nothing.
+//! inside a folder the turn was given without asking (`ls`, `cat`),
+//! whatever the permission mode — measured on 2.1.337. So the turn is given
+//! its own folder alone, the orchestrator's, and none of the projects': it
+//! reads that one, and writes and reaches nothing.
 //!
 //! The CLI is started confined (`talk_args`): the shell its only built-in
 //! tool, none of the person's settings files — so no allow rule of theirs
