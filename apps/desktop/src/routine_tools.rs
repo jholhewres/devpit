@@ -1,9 +1,15 @@
 //! The tools a routine's turn runs with: two read-only `gh` commands and
 //! the one card claim — and nothing else, on every layer that can refuse.
+//! One thing gets past the prompt: Claude Code runs a read-only command
+//! inside the turn's own folder, the orchestrator's, without asking
+//! (`ls`, `cat`), whatever the permission mode — measured on 2.1.337.
+//! It reads that folder, and writes and reaches nothing.
 //!
-//! The CLI is started with only these names, the MCP listing offers the
-//! routine the claim alone, and the permission prompt each tool call
-//! arrives on is answered here rather than put to the person, because
+//! The CLI is started confined (`talk_args`): the shell its only built-in
+//! tool, none of the person's settings files — so no allow rule of theirs
+//! answers first — no MCP server but devpit's, which lists the routine the
+//! claim alone, and no permission mode, so every call reaches the prompt.
+//! That prompt is answered here rather than put to the person, because
 //! nobody is watching a routine. The `gh` that runs is the machine's own,
 //! already signed in: no token is read or passed to reach it, and the
 //! arguments that reach it carry none of the shell.
@@ -14,16 +20,15 @@ use devpit_agentapi::origin::{ORIGIN_ENV, ROUTINE};
 use devpit_agentcli::control::{Asker, Control, Prompt};
 use serde_json::{json, Value};
 
-/// The only tools a routine's turn is offered: `gh`'s two reads of pull
-/// requests, as shell rules named by command and subcommand, and the one
-/// claim, the only write among them, which picks its own destination. The
-/// boards outside and GitHub's own MCP are not here, so they are not
-/// offered.
-pub(crate) const TOOLS: [&str; 3] = [
-    "Bash(gh pr list:*)",
-    "Bash(gh pr view:*)",
-    "mcp__devpit__devpit_claim_pull_request",
-];
+/// The CLI's own tools a routine's turn is offered: the shell alone, whose
+/// every call is held to [`shell_runs`] on the prompt. `--tools` takes
+/// built-in names only — measured on 2.1.337, `Bash(gh pr list:*)` there
+/// offers no built-in tool at all.
+pub(crate) const OFFERED: [&str; 1] = ["Bash"];
+
+/// The claim, the only write a routine's turn makes, by the name its
+/// prompt arrives with: devpit's MCP lists the routine nothing else.
+pub(crate) const CLAIM: &str = "mcp__devpit__devpit_claim_pull_request";
 
 /// What a refusal says: the routine's whole allowance, so the model can
 /// read why and stay inside it.
@@ -38,11 +43,12 @@ fn routine(env: &[(String, String)]) -> bool {
         .any(|(key, value)| key == ORIGIN_ENV && value == ROUTINE)
 }
 
-/// The only tools the turn is offered, when its environment carries a
-/// routine's origin: a person's turn names none, and is offered them all.
+/// The only built-in tools the turn is offered, when its environment
+/// carries a routine's origin — which also confines it: a person's turn
+/// names none, and is offered them all.
 pub(crate) fn for_origin(env: &[(String, String)]) -> &'static [&'static str] {
     match routine(env) {
-        true => &TOOLS,
+        true => &OFFERED,
         false => &[],
     }
 }
@@ -68,7 +74,7 @@ pub(crate) fn shell_runs(command: &str) -> bool {
 /// called by name, is refused here all the same, because the list is an
 /// offer, not a door.
 pub(crate) fn allows(tool: &str, input: &Value) -> bool {
-    if TOOLS.contains(&tool) {
+    if tool == CLAIM {
         return true;
     }
     tool == "Bash"

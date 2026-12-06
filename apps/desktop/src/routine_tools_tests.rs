@@ -53,36 +53,26 @@ fn bare<'a>(command: &'a str, env: &'a [(String, String)]) -> Say<'a> {
     }
 }
 
-/// A routine's turn is offered three tools and no others: `gh`'s two reads
-/// of pull requests, as shell rules named by command and subcommand, and
-/// the one claim, the only write among them, which picks its own
+/// A routine's turn is offered the shell as its one built-in tool — every
+/// call of it held to `gh pr list` and `gh pr view` on the prompt — and the
+/// one claim through devpit's MCP, the only write, which picks its own
 /// destination. A person's turn, and every other origin's, names none.
 #[test]
 fn a_routine_sees_only_gh_pr_list_gh_pr_view_and_the_safe_card_claim() {
     assert_eq!(
         for_origin(&routine_env()),
-        [
-            "Bash(gh pr list:*)",
-            "Bash(gh pr view:*)",
-            "mcp__devpit__devpit_claim_pull_request"
-        ],
-        "the routine's whole offering"
+        ["Bash"],
+        "the routine's whole built-in offering"
     );
-    // The claim is the write the door allows and the tool keeps whole:
+    // The claim is the write the door allows and the prompt lets through:
     // tied to its name here, so neither side drifts alone.
     let claim = format!("mcp__devpit__{}", crate::routine_limits::CLAIM_PULL_REQUEST);
-    assert!(
-        TOOLS.contains(&claim.as_str()),
-        "the claim is offered by the name the door allows: {claim}"
+    assert_eq!(
+        CLAIM, claim,
+        "the claim is allowed by the name the door allows"
     );
-    // Bash only as a rule, never bare: a bare Bash would be every command.
-    assert!(
-        TOOLS[..2]
-            .iter()
-            .all(|rule| rule.starts_with("Bash(gh pr ") && rule.ends_with(":*)")),
-        "the shell rides the list as named rules: {:?}",
-        TOOLS
-    );
+    // The shell is offered bare, so the prompt is what narrows it.
+    assert!(!allows("Bash", &json!({ "command": "ls" })));
     for from in [
         None,
         Some(TurnFrom::Remote),
@@ -192,7 +182,10 @@ fn a_tool_called_by_name_is_still_refused_when_the_list_hides_it() {
         "AskUserQuestion",
         "ExitPlanMode",
     ] {
-        assert!(!TOOLS.contains(&tool), "{tool} is offered");
+        assert!(
+            !OFFERED.contains(&tool) && tool != CLAIM,
+            "{tool} is offered"
+        );
         assert!(!allows(tool, &json!({})), "{tool} was not refused by name");
     }
     // Wired, the gate takes each prompt itself and answers at once; the

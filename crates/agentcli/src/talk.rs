@@ -36,7 +36,8 @@ pub struct Say<'a> {
     pub permission: Option<&'a str>,
     /// Tools and commands refused whatever the profile's settings allow.
     pub disallowed: &'a [&'a str],
-    /// The only tools this turn is offered, by name; empty, all of them.
+    /// The only built-in tools this turn is offered, by name; empty, all of
+    /// them. Naming any confines the turn (`talk_args::argv`).
     pub allowed: &'a [&'a str],
     /// devpit's hook settings. A supervised turn asks through the
     /// `PreToolUse` hook, and a turn without it has nobody to ask: the CLI,
