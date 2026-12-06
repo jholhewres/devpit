@@ -116,16 +116,19 @@ describe('manual item 9 — a run opened as a chat resumes where it ran', () => 
       run = (await card('Ask where it ran'))?.runs?.[0] ?? null
       await wait(500)
     }
-    // It fails now and then on CI and nowhere else: what the run said, and
-    // what the stub was asked, are what the next failure needs to be read.
-    const asked = existsSync(join(home, '.claude', 'stub-calls.log'))
-      ? readFileSync(join(home, '.claude', 'stub-calls.log'), 'utf8').split('\n').filter(Boolean).slice(-3).join('\n')
-      : '(the stub was never called)'
-    assert.equal(
-      run?.state,
-      'ok',
-      `the run did not finish: ${JSON.stringify({ state: run?.state, exit: run?.exitCode, output: run?.output })}\nthe stub's last calls:\n${asked}`,
-    )
+    // It fails now and then on CI and nowhere else: every run the card has,
+    // with what each said, and what the stub was asked, are what the next
+    // failure needs to be read. The board lists runs without their output;
+    // the card's detail carries it.
+    if (run?.state !== 'ok') {
+      const asked = existsSync(join(home, '.claude', 'stub-calls.log'))
+        ? readFileSync(join(home, '.claude', 'stub-calls.log'), 'utf8').split('\n').filter(Boolean).slice(-3).join('\n')
+        : '(the stub was never called)'
+      const runs = (
+        await invoke(window, 'card_detail', { projectId: project.id, cardId: (await card('Ask where it ran')).id })
+      ).card.runs.map(({ id, state, exitCode, output, startedAt }) => ({ id, state, exitCode, startedAt, output }))
+      assert.fail(`the run did not finish: ${JSON.stringify(runs, null, 1)}\nthe stub's last calls:\n${asked}`)
+    }
 
     await openCardMenu(window, 'Ask where it ran')
     await press(window, 'Open')
