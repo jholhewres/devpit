@@ -5,7 +5,7 @@
 use devpit_core::Store;
 use devpit_rpc::{Cadence, Kept, Routine};
 
-use super::{of, read};
+use super::{linked, of, read, All, MOST_KEPT};
 use crate::routine_runs;
 use crate::routine_schedule::saved;
 
@@ -82,5 +82,41 @@ fn each_delivered_execution_links_one_new_conversation_to_the_routine_history() 
     assert_eq!(
         of(&read(&store, folder), &id),
         vec![first.conversation, second.conversation]
+    );
+}
+
+/// A routine's past is bounded — the newest conversations kept, the oldest
+/// let go — and it goes with the routine.
+#[test]
+fn a_routines_past_keeps_its_newest_conversations_and_goes_with_it() {
+    let mut history = All::new();
+    for n in 0..MOST_KEPT + 5 {
+        linked(&mut history, "r-busy", &format!("conv-{n}"));
+    }
+    let past = of(&history, "r-busy");
+    assert_eq!(past.len(), MOST_KEPT);
+    assert_eq!(past[0], "conv-5", "the oldest let go");
+    assert_eq!(past[MOST_KEPT - 1], format!("conv-{}", MOST_KEPT + 4));
+
+    let (dir, store) = state();
+    let folder = dir.path();
+    let id = crate::schedules_boundary::routine_saved(
+        &store,
+        folder,
+        None,
+        every_five().remove(0).routine,
+        FRIDAY,
+    )
+    .expect("saved");
+    crate::schedules_boundary::rework_kept(&store, folder, |_, _, history| {
+        linked(history, &id, "conv-kept");
+        Ok(())
+    })
+    .expect("linked");
+    assert_eq!(of(&read(&store, folder), &id), ["conv-kept"]);
+    crate::schedules_boundary::routine_deleted(&store, folder, &id).expect("deleted");
+    assert!(
+        of(&read(&store, folder), &id).is_empty(),
+        "its past outlived it"
     );
 }

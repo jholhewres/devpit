@@ -162,12 +162,13 @@ pub(crate) fn routine_paused(
 }
 
 /// A routine gone: the one path every deletion takes. The run it held
-/// goes with it, in the same write — an orphan run is never a delivery
-/// again, and it would hold a slot of the day for good.
+/// and its past go with it, in the same write — an orphan run is never a
+/// delivery again, and it would hold a slot of the day for good.
 pub(crate) fn routine_deleted(store: &Store, folder: &Path, id: &str) -> Result<(), RpcError> {
-    rework_kept(store, folder, |all, runs, _history| {
+    rework_kept(store, folder, |all, runs, history| {
         all.retain(|one| one.id != id);
         runs.of.remove(id);
+        history.remove(id);
         Ok(())
     })
     .map(|_| ())

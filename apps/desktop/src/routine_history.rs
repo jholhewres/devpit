@@ -1,6 +1,7 @@
 //! The conversations a routine's delivered runs became: one per run
-//! delivered — a retried handoff adds none — oldest first, kept for the
-//! screen that reads a routine's past.
+//! delivered — a retried handoff adds none — oldest first, the newest
+//! [`MOST_KEPT`] kept for the screen that reads a routine's past, and gone
+//! with the routine.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,11 +15,18 @@ pub(crate) const CONVERSATIONS: &str = "conversations";
 /// Every routine's conversations, oldest first, by routine id.
 pub(crate) type All = BTreeMap<String, Vec<String>>;
 
-/// One delivered run's conversation, in its routine's past: newest last.
+/// The most conversations one routine's past keeps: a five-minute routine
+/// delivers a day's worth in a few hundred, and the settings row that
+/// holds them is read whole on every clock step.
+pub(crate) const MOST_KEPT: usize = 100;
+
+/// One delivered run's conversation, in its routine's past: newest last,
+/// the oldest let go past [`MOST_KEPT`].
 pub(crate) fn linked(all: &mut All, id: &str, conversation: &str) {
-    all.entry(id.to_owned())
-        .or_default()
-        .push(conversation.to_owned());
+    let past = all.entry(id.to_owned()).or_default();
+    past.push(conversation.to_owned());
+    let over = past.len().saturating_sub(MOST_KEPT);
+    past.drain(..over);
 }
 
 /// A routine's conversations, oldest first.
