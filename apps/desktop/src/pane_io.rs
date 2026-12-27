@@ -284,7 +284,14 @@ pub(crate) fn settled_on(
     // they handed over to. Only what is on screen tells the two apart.
     let asks =
         |text: &str| question(text) || (marked() == Some(false) && text.trim_end().ends_with(':'));
-    if matches!(last, Ready::Unknown) && screen().as_deref().is_some_and(asks) {
+    let unsure = match &last {
+        Ready::Unknown => true,
+        Ready::Busy(program) => {
+            devpit_pty::agents::recognise(std::slice::from_ref(program)).is_none()
+        }
+        _ => false,
+    };
+    if unsure && screen().as_deref().is_some_and(asks) {
         return Ready::Question;
     }
     last

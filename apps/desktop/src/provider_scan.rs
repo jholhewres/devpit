@@ -122,12 +122,7 @@ pub async fn agent_login(
     let ready = tauri::async_runtime::spawn_blocking(move || crate::pane_io::settled(&waiting))
         .await
         .map_err(|err| RpcError::internal(err.to_string()))?;
-    if let crate::shell_launch::Ready::Busy(command) = ready {
-        return Err(RpcError::new(
-            ErrorCode::Conflict,
-            format!("this terminal is running {command}"),
-        ));
-    }
+    ready.check()?;
     let lock = state.project_lock(&project_id)?;
     let _guard = lock
         .lock()

@@ -187,7 +187,7 @@ pub(crate) fn started(
     } = planned(&store, root, project, profile, runs_as, asked)?;
     let opened = crate::host_panes::opened_tab(app, &project.id, &host.id).map_err(said)?;
     let target = crate::pane_io::target_of(&project.id, &opened.pane_id).map_err(said)?;
-    crate::pane_io::settled(&target).check().map_err(said)?;
+    crate::pane_io::settled(&target).check_new().map_err(said)?;
     // Typed as it is, with no key to clear a line first: a shell there may
     // read one as a character of the command.
     crate::pane_io::send_line(&target, &line).map_err(said)?;

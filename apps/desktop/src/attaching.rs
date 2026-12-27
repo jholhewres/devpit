@@ -25,6 +25,12 @@ pub(crate) fn attach_target(
             format!("this card's terminal is running {command}"),
         ));
     }
+    if matches!(ready, Ready::Question) {
+        return Err(RpcError::new(
+            ErrorCode::Conflict,
+            "the shell in this card's terminal is waiting for an answer: answer it there and retry",
+        ));
+    }
     // Single quotes cannot hold a single quote, and a path that needs one is
     // not a path to type into a shell.
     let folder = checkout.display().to_string();
