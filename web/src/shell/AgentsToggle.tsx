@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { t } from '../i18n'
 import { ask, commands } from './live'
+import { Icon } from './Icon'
 
 /*
  * Agents mode for an orchestrator's chat: off by default, kept per
@@ -34,7 +35,7 @@ export function AgentsToggle({ projectId }: { projectId: string }): React.JSX.El
       : t('workspace.agentsToggle.off')
   return (
     <button className="sq26 agts" data-on={on ? 'true' : undefined} disabled={busy} title={title} aria-label={t('workspace.agentsToggle.label')} aria-pressed={on} onClick={flip}>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.2A4.8 4.8 0 0 1 21 19" /></svg>
+      <Icon size="s"><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.2A4.8 4.8 0 0 1 21 19" /></Icon>
     </button>
   )
 }
