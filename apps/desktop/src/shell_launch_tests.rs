@@ -183,3 +183,21 @@ fn a_profiles_own_locale_never_speaks_over_the_sessions() {
         "{line}"
     );
 }
+
+#[cfg(unix)]
+pub(crate) fn zsh(home: &std::path::Path, rc: &str) -> Option<shell::Launch> {
+    if std::process::Command::new("zsh")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skip: zsh not on PATH");
+        return None;
+    }
+    std::fs::write(home.join(".zshrc"), rc).unwrap();
+    let root = shell::root_for(home);
+    shell::install(&root).unwrap();
+    let mut launch = shell::launch("zsh", &root, FEATURES, None);
+    launch.env.push(("HOME".into(), home.display().to_string()));
+    Some(launch)
+}

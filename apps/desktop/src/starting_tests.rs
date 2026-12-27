@@ -118,3 +118,17 @@ fn a_start_answers_once_its_session_listens_and_says_to_wait_when_it_does_not() 
     assert_eq!(up["up"], true);
     assert!(up["next"].as_str().unwrap_or_default().contains("is up"));
 }
+
+/// The launch line stays on screen when its CLI fails, and the answer goes
+/// to a model: what the profile keeps secret does not go with it.
+#[test]
+fn a_failed_starts_tail_hides_the_profiles_secrets_even_wrapped() {
+    let secrets = vec!["sk-abcdef-123456".to_owned()];
+    let shown = "$ KEY='sk-abc\ndef-123456' codex\nzsh: command not found: codex";
+    let said = super::masked(shown, &secrets);
+    assert_eq!(
+        said,
+        "$ KEY='[hidden]' codex\nzsh: command not found: codex"
+    );
+    assert_eq!(super::masked("nothing here", &secrets), "nothing here");
+}

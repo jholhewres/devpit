@@ -166,6 +166,7 @@ pub(crate) fn persist(store: &Store, tab_id: &str, layout: &SessionLayout) -> Re
 /// `had` is the session's windows before this; `was_in` is where a leaf's
 /// shell last stood, for a window made again.
 fn load_or_create(
+    state: &SessionState,
     project_id: &str,
     tab_id: &str,
     cwd: &Path,
@@ -216,10 +217,16 @@ fn load_or_create(
 
     let home = Store::root().ok();
     crate::tab_opening::first_layout(&store, home.as_deref(), project_id, tab_id, cwd, |leaf| {
-        tmux()?
-            .ensure_session(&session, leaf, cwd)
-            .map_err(tmux_err)?;
-        Ok(devpit_tmux::Server::target(&session, leaf))
+        let server = tmux()?;
+        let target = devpit_tmux::Server::target(&session, leaf);
+        let pipe = cfg!(unix)
+            .then(|| state.taps.ahead_of(state.app(), project_id, leaf))
+            .flatten();
+        if let Err(err) = server.ensure_session_piped(&session, leaf, cwd, pipe.as_deref()) {
+            state.taps.forget(&server, leaf, &target);
+            return Err(tmux_err(err));
+        }
+        Ok(target)
     })
 }
 
@@ -304,7 +311,7 @@ pub(crate) fn ensure_at(
     // first, or the window made again under its leaf is never tapped.
     crate::leftovers::tidy(state, project_id, &had);
     let was_in = |leaf: &str| crate::blocks::last_cwd(state.app(), project_id, leaf);
-    let layout = load_or_create(project_id, tab_id, cwd, &had, was_in)?;
+    let layout = load_or_create(state, project_id, tab_id, cwd, &had, was_in)?;
     listen(state, project_id, &layout);
     Ok(layout)
 }

@@ -223,3 +223,17 @@ fn a_pane_says_whether_it_is_at_its_prompt_and_when_a_command_takes_the_screen()
     segmenter.feed(b"\x1b[?1049h", 3, |_| {}, |one, _| cuts.push(one));
     assert!(matches!(cuts.last(), Some(Cut::Changed(head)) if head.interactive));
 }
+
+#[test]
+fn a_late_attach_distinguishes_shell_startup_from_a_prompt_without_replaying_commands() {
+    let mut pane = Segmenter::new();
+    assert_eq!(pane.prompt(), None);
+    pane.replay_prompt(b"\x1b]777;devpit-shell-");
+    pane.replay_prompt(b"start:123\x07");
+    assert_eq!(pane.prompt(), Some(false));
+    pane.replay_prompt(b"\x1b]133;A\x07\x1b]133;C\x07");
+    assert_eq!(pane.prompt(), None, "a command, or a shell inside this one");
+    assert!(pane.running().is_none());
+    pane.feed(b"\x1b]133;A\x07", 1, |_| {}, |_, _| {});
+    assert_eq!(pane.prompt(), Some(true));
+}

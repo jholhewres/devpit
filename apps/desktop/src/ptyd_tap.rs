@@ -47,6 +47,7 @@ const INPUT_CHUNK: usize = 64 * 1024;
 pub(crate) trait Ears: Send + Sync {
     /// Output pane `leaf` of `project` printed, as it printed it.
     fn heard(&self, project: &str, leaf: &str, bytes: &[u8]);
+    fn replay_prompt(&self, leaf: &str, bytes: &[u8]);
     /// Whether a window is attached to `leaf`, and acks its output itself.
     fn window_on(&self, leaf: &str) -> bool;
     /// What runs in a pane of `project` changed, or the daemon went.
@@ -255,10 +256,18 @@ impl Tap {
                 }
                 return;
             }
-            // Drawn, never heard again: it was cut into blocks when printed.
+            // Startup can precede the attach. Only the prompt state is needed again.
             Some(Kind::Replay) => {
                 if let Ok(mut screens) = self.screens.lock() {
                     screens.replay(one.pane, &one.bytes);
+                }
+                let leaf = self
+                    .fronts
+                    .lock()
+                    .ok()
+                    .and_then(|fronts| fronts.place_of(one.pane).map(|(_, leaf)| leaf.clone()));
+                if let Some(leaf) = leaf {
+                    ears.replay_prompt(&leaf, &one.bytes);
                 }
                 return;
             }
@@ -410,6 +419,10 @@ impl Ears for App {
             blocks.belongs(leaf, project);
         }
         crate::blocks::heard(&self.0, leaf, bytes);
+    }
+
+    fn replay_prompt(&self, leaf: &str, bytes: &[u8]) {
+        crate::blocks::replay_prompt(&self.0, leaf, bytes);
     }
 
     fn window_on(&self, leaf: &str) -> bool {

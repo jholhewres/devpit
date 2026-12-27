@@ -172,3 +172,34 @@ fn a_host_that_says_its_session_is_gone_ends_it() {
         Some(true)
     );
 }
+
+#[test]
+fn a_pane_that_returns_to_its_shell_reports_the_last_lines_instead_of_success() {
+    let answer = serde_json::json!({"kept": true, "name": "api-worker", "cardId": "c1"});
+    let first = std::cell::Cell::new(true);
+    let failed = super::pane_answer(
+        answer.clone(),
+        || Some(first.replace(false)),
+        || {
+            Some(format!(
+                "{}zsh: command not found: laude\n$ {}",
+                "old\n".repeat(25),
+                "\n".repeat(24)
+            ))
+        },
+    );
+    assert_eq!(failed["up"], false);
+    assert_eq!(failed["name"], "api-worker");
+    assert_eq!(failed["cardId"], "c1");
+    let tail = failed["tail"].as_str().expect("terminal error");
+    assert!(tail.ends_with("zsh: command not found: laude\n$"));
+    assert!(!tail.contains(&"old\n".repeat(25)));
+
+    let up = super::pane_answer(
+        answer,
+        || Some(true),
+        || panic!("a running agent's screen is private"),
+    );
+    assert_eq!(up["up"], true);
+    assert!(up.get("tail").is_none());
+}

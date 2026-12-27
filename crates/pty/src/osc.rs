@@ -62,6 +62,7 @@ pub enum Told {
 pub struct Scanner {
     /// The unterminated end of the last chunk, waiting for its terminator.
     carried: Vec<u8>,
+    pub(crate) prompt: Option<bool>,
 }
 
 impl Scanner {
@@ -124,6 +125,7 @@ impl Scanner {
                 start: (at + start).checked_sub(shift),
                 end: at + start + 2 + after - shift,
             };
+            self.prompt = crate::blocks::prompt_after(&body_at[..end], self.prompt);
             if let Some(told) = read(&body_at[..end]) {
                 heard(told, span);
             }
@@ -192,9 +194,7 @@ fn read(body: &[u8]) -> Option<Told> {
             "D" => Some(Told::CommandEnded {
                 code: rest.split(';').nth(1).and_then(|code| code.parse().ok()),
             }),
-            // `B` marks the end of the prompt, which is where typing starts.
-            // Nothing here draws that, and a variant nothing draws is one the
-            // naming guard is right to object to.
+            // `B`, the end of the prompt, is drawn by nothing here.
             _ => None,
         },
         _ => None,

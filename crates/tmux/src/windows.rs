@@ -61,6 +61,57 @@ impl Server {
         }
     }
 
+    /// Creates the session if needed, with status off, named window `window`.
+    pub fn ensure_session(&self, session: &str, window: &str, cwd: &Path) -> Result<(), TmuxError> {
+        self.ensure_session_piped(session, window, cwd, None)
+    }
+
+    /// [`Self::ensure_session`], the output of a window it makes piped to
+    /// `pipe` from its first byte: a shell announces its startup once.
+    pub fn ensure_session_piped(
+        &self,
+        session: &str,
+        window: &str,
+        cwd: &Path,
+        pipe: Option<&str>,
+    ) -> Result<(), TmuxError> {
+        if self.has_session(session)? {
+            crate::environment::clean_once(self)?;
+            let windows = self.list_windows(session)?;
+            crate::clients::prune(self, session, &windows);
+            if !windows.iter().any(|name| name == window) {
+                self.open_window(session, window, cwd, pipe)?;
+            }
+            self.ensure_client_session(session, window)?;
+            return Ok(());
+        }
+
+        if let Some(parent) = self.socket.parent() {
+            std::fs::create_dir_all(parent).map_err(|err| TmuxError::Failed {
+                command: "mkdir".to_owned(),
+                stderr: err.to_string(),
+            })?;
+        }
+
+        let cwd = cwd.to_string_lossy().into_owned();
+        let mut argv: Vec<String> = ["new-session", "-d", "-s", session, "-n", window, "-c", &cwd]
+            .iter()
+            .map(|part| (*part).to_owned())
+            .collect();
+        argv.extend(cwd_env(&cwd));
+        argv.extend(self.window_env_args());
+        argv.extend(self.shell_args(window));
+        if let Some(pipe) = pipe {
+            // The grouped client session does not exist until after new-session.
+            let target = format!("{session}:{window}");
+            argv.extend([";", "pipe-pane", "-t", &target, pipe].map(str::to_owned));
+        }
+        self.require(&argv.iter().map(String::as_str).collect::<Vec<_>>())?;
+        self.quiet_chrome()?;
+        self.ensure_client_session(session, window)?;
+        Ok(())
+    }
+
     pub fn new_window(&self, session: &str, window: &str, cwd: &Path) -> Result<(), TmuxError> {
         self.open_window(session, window, cwd, None)
     }

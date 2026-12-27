@@ -78,6 +78,17 @@ pub(crate) fn kept(own: &str, runs_as: &str, started: crate::pane_sessions::Kept
     let keeps = by_bus(own, runs_as);
     if keeps {
         crate::pane_sessions::began(started);
+    } else {
+        // The registry cannot identify the pane of a failed start.
+        crate::starting::began(crate::starting::Starting {
+            profile: started.profile,
+            name: started.name,
+            project_id: started.project_id,
+            project_name: started.project_name,
+            cwd: started.cwd,
+            pane_id: started.pane_id,
+            at: std::time::Instant::now(),
+        });
     }
     keeps
 }
@@ -276,7 +287,7 @@ pub(crate) fn typed_in(
     let state = app.state::<crate::sessions::SessionState>();
     let layout = crate::sessions::ensure_at(&state, project_id, tab_id, cwd)?;
     let target = crate::pane_io::target_in(&layout, &layout.focused_id);
-    let _ = crate::pane_io::settled(&target);
+    crate::pane_io::settled(&target).check()?;
     // Before the CLI looks: a session stopped on the trust question is not up.
     crate::folder_trust::trust(&[cwd]);
     match launch {

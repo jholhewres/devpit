@@ -22,7 +22,7 @@ pub(crate) const UP_WITHIN: Duration = Duration::from_secs(30);
 const LOOKED_EVERY: Duration = Duration::from_millis(250);
 
 const UP: &str = "It runs in a terminal tab of the project, where the person can watch it, and is up: message it by this name with SendMessage, and pass notify_when_idle to hear when it is done.";
-const NOT_UP: &str = "It runs in a terminal tab of the project but was not up in time, most often stopped on a question there. A SendMessage before it is up is lost: message it only once devpit_sessions lists it.";
+const NOT_UP: &str = "The session did not come up in time. Check its terminal tab for an error or a question. A SendMessage before it is up is lost: message it only once devpit_sessions lists it.";
 
 #[derive(Clone)]
 pub(crate) struct Starting {
@@ -149,6 +149,43 @@ pub(crate) fn once_up(mut answer: Value, listed_in: &[PathBuf], within: Duration
     answer["up"] = json!(up);
     answer["next"] = json!(if up { UP } else { NOT_UP });
     answer
+}
+
+/// The answer of a start whose session did not come up, with the last lines
+/// of its terminal. The launch line is among them, and carries the profile's
+/// variables: a key or a token there is masked.
+pub(crate) fn failed(mut answer: Value, screen: Option<String>) -> Value {
+    let secrets = crate::projects::store()
+        .map(|store| crate::kept_out::what_devpit_gave(&store))
+        .unwrap_or_default();
+    let tail =
+        screen.map(|text| crate::prime_command::tail(masked(text.trim_end(), &secrets).trim_end()));
+    answer["up"] = json!(false);
+    answer["tail"] = json!(tail);
+    answer
+}
+
+/// `text` without `secrets`, a terminal's own line breaks inside one or not.
+pub(crate) fn masked(text: &str, secrets: &[String]) -> String {
+    let mut chars: Vec<char> = text.chars().collect();
+    for secret in secrets {
+        let mut at = 0;
+        while at < chars.len() {
+            let mut end = at;
+            let whole = secret.chars().all(|wanted| {
+                while end > at && chars.get(end) == Some(&'\n') {
+                    end += 1;
+                }
+                end += 1;
+                chars.get(end - 1) == Some(&wanted)
+            });
+            if whole {
+                chars.splice(at..end, "[hidden]".chars());
+            }
+            at += 1;
+        }
+    }
+    chars.into_iter().collect()
 }
 
 /// The terminal of a session started here that the CLI does not list yet.

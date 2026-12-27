@@ -106,40 +106,6 @@ impl Server {
         shell::window_args(self.shell.as_ref(), window)
     }
 
-    /// Creates the session if needed, with status off, named window `window`.
-    pub fn ensure_session(&self, session: &str, window: &str, cwd: &Path) -> Result<(), TmuxError> {
-        if self.has_session(session)? {
-            environment::clean_once(self)?;
-            let windows = self.list_windows(session)?;
-            clients::prune(self, session, &windows);
-            if !windows.iter().any(|name| name == window) {
-                self.new_window(session, window, cwd)?;
-            }
-            self.ensure_client_session(session, window)?;
-            return Ok(());
-        }
-
-        if let Some(parent) = self.socket.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| TmuxError::Failed {
-                command: "mkdir".to_owned(),
-                stderr: err.to_string(),
-            })?;
-        }
-
-        let cwd = cwd.to_string_lossy().into_owned();
-        let mut argv: Vec<String> = ["new-session", "-d", "-s", session, "-n", window, "-c", &cwd]
-            .iter()
-            .map(|part| (*part).to_owned())
-            .collect();
-        argv.extend(windows::cwd_env(&cwd));
-        argv.extend(self.window_env_args());
-        argv.extend(self.shell_args(window));
-        self.require(&argv.iter().map(String::as_str).collect::<Vec<_>>())?;
-        self.quiet_chrome()?;
-        self.ensure_client_session(session, window)?;
-        Ok(())
-    }
-
     /// Each visible leaf attaches to a grouped session with its own selected
     /// window. Grouped sessions share the processes but not the current-window
     /// pointer, so two xterms can display two project windows at once.

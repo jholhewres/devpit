@@ -85,10 +85,22 @@ pub struct Segmenter {
     /// A prompt has been seen: the shell's hooks are in place, so its commands
     /// can be shown as blocks at all.
     integrated: bool,
-    /// The last thing heard was a prompt, with no command since.
-    at_prompt: bool,
     /// The running block turned interactive during the last feed.
     changed: bool,
+}
+
+/// What one sequence body says of [`Segmenter::prompt`].
+pub(crate) fn prompt_after(body: &[u8], was: Option<bool>) -> Option<bool> {
+    let says = |mark: &str| body.starts_with(mark.as_bytes());
+    if says("777;devpit-shell-start:") {
+        Some(false)
+    } else if says("133;A") {
+        Some(true)
+    } else if says("133;C") {
+        None
+    } else {
+        was
+    }
 }
 
 impl Segmenter {
@@ -114,7 +126,21 @@ impl Segmenter {
 
     /// Whether the shell is at its prompt, waiting for a line.
     pub fn at_prompt(&self) -> bool {
-        self.at_prompt
+        self.prompt() == Some(true)
+    }
+
+    /// `Some(false)` while a shell devpit wrapped still reads its startup
+    /// files; `None` for one that says nothing, or that runs a command —
+    /// which may be another shell, waiting at a prompt of its own.
+    pub fn prompt(&self) -> Option<bool> {
+        self.scanner.prompt
+    }
+
+    /// A late attach needs the first prompt without replaying old commands.
+    pub fn replay_prompt(&mut self, bytes: &[u8]) {
+        self.scanner.scan(bytes, |mark| {
+            self.integrated |= mark == Told::PromptBegan;
+        });
     }
 
     /// The folder the shell last said it was in.
@@ -228,7 +254,6 @@ impl Segmenter {
                 _ => self.announced = Some(line),
             },
             Told::OutputBegan => {
-                self.at_prompt = false;
                 // A start with one still running: that one ended unsaid.
                 self.end(None, now_ms, cut);
                 self.next_id += 1;
@@ -256,7 +281,6 @@ impl Segmenter {
                 self.end(None, now_ms, cut);
                 self.announced = None;
                 self.integrated = true;
-                self.at_prompt = true;
             }
             Told::Title(_) | Told::Clipboard(_) => {}
         }
