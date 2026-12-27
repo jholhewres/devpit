@@ -104,15 +104,107 @@ pub(crate) fn send_line_at(
     target: &str,
     line: &str,
 ) -> Result<(), RpcError> {
-    match (holder(target), home) {
-        (Holder::Tmux { .. }, _) => tmux()?
-            .send_keys(target, line)
-            .map_err(crate::sessions::tmux_err),
-        #[cfg(unix)]
-        (Holder::Ptyd(pane), Some(home)) => write_at(home, pane, &typed(line)),
-        (Holder::Ptyd(pane), _) => write(pane, typed(line)),
-        (Holder::Host(target), _) => on_host(target, |server, at| server.send_keys(at, line)),
+    #[cfg(not(unix))]
+    let _ = home;
+    match holder(target) {
+        Holder::Tmux { .. } => send_to_tmux(&tmux()?, target, line),
+        Holder::Host(_) => {
+            let (server, at) = crate::host_panes::server_of(target)?;
+            send_to_tmux(&server, &at, line)
+        }
+        Holder::Ptyd(pane) => {
+            let send = |bytes: Vec<u8>| {
+                #[cfg(unix)]
+                if let Some(home) = home {
+                    return write_at(home, pane, &bytes);
+                }
+                write(pane, bytes)
+            };
+            checked_line(
+                line,
+                |start| send(start.as_bytes().to_vec()),
+                || drawn(pane),
+                || send(b"\x05\x15".to_vec()),
+                |rest| send(typed(rest)),
+            )
+        }
     }
+}
+
+fn send_to_tmux(server: &devpit_tmux::Server, target: &str, line: &str) -> Result<(), RpcError> {
+    checked_line(
+        line,
+        |start| server.type_literal(target, start).map_err(internal),
+        || server.capture_pane(target).ok(),
+        || server.clear_input(target).map_err(internal),
+        |rest| server.send_keys(target, rest).map_err(internal),
+    )
+}
+
+/// How long a shell has to draw what was typed: a busy machine or a far host
+/// takes its time, and only a start that is failing waits it out.
+const ECHOED_WITHIN: Duration = Duration::from_secs(2);
+
+/// Check the first few keystrokes while they are still on screen. A brief
+/// can scroll them away, and a newline can already enter a continuation.
+pub(crate) fn checked_line(
+    line: &str,
+    send: impl Fn(&str) -> Result<(), RpcError>,
+    screen: impl Fn() -> Option<String>,
+    clear: impl Fn() -> Result<(), RpcError>,
+    finish: impl FnOnce(&str) -> Result<(), RpcError>,
+) -> Result<(), RpcError> {
+    let len = line
+        .bytes()
+        .take(16)
+        .take_while(u8::is_ascii_graphic)
+        .count();
+    let (start, rest) = line.split_at(len);
+    if !start.is_empty() {
+        let before = screen();
+        let try_once = || -> Result<bool, RpcError> {
+            send(start)?;
+            let deadline = Instant::now() + ECHOED_WITHIN;
+            loop {
+                std::thread::sleep(Duration::from_millis(25));
+                let Some(now) = screen() else {
+                    return Ok(before.is_none());
+                };
+                if echoed(before.as_deref().unwrap_or_default(), &now, start) {
+                    return Ok(true);
+                }
+                if Instant::now() >= deadline {
+                    return Ok(false);
+                }
+            }
+        };
+        if !try_once()? {
+            clear()?;
+            if !try_once()? {
+                return Err(RpcError::new(
+                    ErrorCode::Conflict,
+                    "The terminal did not echo the command prefix after a retry. Enter was not pressed.",
+                ));
+            }
+        }
+    }
+    finish(rest)
+}
+
+fn echoed(before: &str, screen: &str, start: &str) -> bool {
+    let prompt = before.trim_end().lines().next_back().unwrap_or_default();
+    let mut rows = screen.trim_end().lines().rev();
+    let last = rows.next().unwrap_or_default();
+    if let Some(input) = last.strip_prefix(prompt).filter(|_| !prompt.is_empty()) {
+        return input.trim_start().starts_with(start);
+    }
+    // The prompt can be redrawn, have suggestions listed under it, or share
+    // the last column with the first letter.
+    screen.matches(start).count() > before.matches(start).count()
+        || rows.next().is_some_and(|previous| {
+            (1..start.len())
+                .any(|at| previous.ends_with(&start[..at]) && last.starts_with(&start[at..]))
+        })
 }
 
 /// Records which profile devpit started in a pane, where it is recorded:
@@ -128,31 +220,74 @@ pub(crate) fn label(target: &str, profile: &str) {
 pub(crate) fn settled(target: &str) -> Ready {
     match holder(target) {
         Holder::Tmux { session, window } => crate::shell_launch::settled(session, window),
-        Holder::Ptyd(_) | Holder::Host(_) => {
-            settled_on(|| front(target), crate::shell_launch::AT_MOST)
-        }
+        Holder::Ptyd(_) | Holder::Host(_) => settled_on(
+            || front(target),
+            || crate::blocks::prompt(leaf_of(target)),
+            || screen(target),
+            crate::shell_launch::AT_MOST,
+        ),
     }
 }
 
-/// A ptyd pane's [`settled`]: the daemon names the front once output goes
-/// quiet, so an idle shell named on consecutive looks is at its prompt.
-pub(crate) fn settled_on(mut front: impl FnMut() -> Option<String>, at_most: Duration) -> Ready {
+fn question(screen: &str) -> bool {
+    let line = screen
+        .trim_end()
+        .lines()
+        .next_back()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let line = line.trim_end_matches([' ', ':']);
+    line.ends_with('?')
+        || line.ends_with("[y/n]")
+        || line.ends_with("(y/n)")
+        || line.ends_with("[n/y]")
+        || line.ends_with("[yn]")
+        || line.ends_with("[y] or [n]")
+}
+
+/// A startup child (even `sleep`) may own the tty before the first mark.
+/// Never answer a question on the user's behalf.
+pub(crate) fn settled_on(
+    mut front: impl FnMut() -> Option<String>,
+    marked: impl Fn() -> Option<bool>,
+    screen: impl Fn() -> Option<String>,
+    at_most: Duration,
+) -> Ready {
     let deadline = Instant::now() + at_most;
     let mut settling = devpit_pty::Settling::new();
+    let mut last = Ready::Unknown;
     while Instant::now() < deadline {
-        match front() {
-            Some(program) if !devpit_pty::agents::idle_shell(&program) => {
-                return Ready::Busy(program)
+        let program = front();
+        let prompt = marked();
+        let idle = program
+            .as_deref()
+            .is_some_and(devpit_pty::agents::idle_shell);
+        if settling.looked(idle && prompt != Some(false)) {
+            if prompt == Some(true) || !screen().as_deref().is_some_and(question) {
+                return Ready::Prompt;
             }
-            named => {
-                if settling.looked(named.is_some()) {
-                    return Ready::Prompt;
-                }
+            last = Ready::Question;
+        } else if let Some(program) = program.filter(|_| !idle) {
+            if devpit_pty::agents::recognise(std::slice::from_ref(&program)).is_some() {
+                return Ready::Busy(program);
             }
+            last = Ready::Busy(program);
+        } else if idle {
+            last = Ready::Unknown;
         }
-        std::thread::sleep(crate::shell_launch::BETWEEN_LOOKS);
+        std::thread::sleep(
+            crate::shell_launch::BETWEEN_LOOKS
+                .min(deadline.saturating_duration_since(Instant::now())),
+        );
     }
-    Ready::Unknown
+    // Startup files that never reach a marked prompt: a question, or a shell
+    // they handed over to. Only what is on screen tells the two apart.
+    let asks =
+        |text: &str| question(text) || (marked() == Some(false) && text.trim_end().ends_with(':'));
+    if matches!(last, Ready::Unknown) && screen().as_deref().is_some_and(asks) {
+        return Ready::Question;
+    }
+    last
 }
 
 /// Hands `text` to whatever runs in a pane as one paste, and Enter after it
@@ -391,7 +526,7 @@ const CLEAR: &[u8] = b"\x05\x15\x0c";
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
-/// The bytes [`send_line`] types into a ptyd pane.
+/// The rest of a verified line and Enter go to the daemon together.
 pub(crate) fn typed(line: &str) -> Vec<u8> {
     let mut bytes = line.as_bytes().to_vec();
     bytes.push(b'\r');

@@ -99,6 +99,23 @@ impl Blocks {
     }
 }
 
+/// The tap can miss the first prompt when it attaches after startup.
+pub(crate) fn prompt(leaf: &str) -> Option<bool> {
+    let blocks = tauri::Manager::try_state::<Blocks>(crate::session_bus::app()?)?;
+    let pane = blocks.panes.lock().ok()?.get(leaf)?.clone();
+    let pane = pane.lock().ok()?;
+    pane.segmenter.prompt()
+}
+
+#[cfg(unix)]
+pub(crate) fn replay_prompt(app: &tauri::AppHandle, leaf: &str, bytes: &[u8]) {
+    if let Some(blocks) = tauri::Manager::try_state::<Blocks>(app) {
+        if let Ok(mut pane) = blocks.pane(leaf).lock() {
+            pane.segmenter.replay_prompt(bytes);
+        }
+    }
+}
+
 /// Where a pane's blocks are kept: a file per leaf in the project's home.
 fn journal_for(project_id: &str, leaf_id: &str) -> Option<std::path::PathBuf> {
     // A file name is built from the leaf id, so anything but the characters

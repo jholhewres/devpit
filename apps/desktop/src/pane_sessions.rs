@@ -236,27 +236,67 @@ pub(crate) fn running_named(profile: &str, name: &str) -> Option<crate::live_ses
     })
 }
 
-/// What an orchestrator is told of a session devpit keeps: up at once, since
-/// a message waits in devpit for its prompt rather than being lost.
 const UP: &str = "It runs in a terminal tab of the project, where the person can watch it. Message it by this name with devpit_session_message, and devpit_session_notify_idle tells you once when it is done.";
 
-/// A start's answer once its session can be messaged: at once for one devpit
-/// keeps, else once the CLI lists it.
+/// A start's answer once its session can be messaged: once its CLI runs for
+/// one devpit keeps, else once the CLI lists it.
 pub(crate) fn once_up(
-    mut answer: serde_json::Value,
+    answer: serde_json::Value,
     profile: &str,
     project_id: &str,
 ) -> serde_json::Value {
+    let name = answer["name"].as_str().unwrap_or_default();
     if answer["kept"] == true {
+        let target = target_named(profile, name);
+        return pane_answer(
+            answer,
+            || {
+                let front = crate::pane_io::front(target.as_deref()?)?;
+                Some(!devpit_pty::agents::idle_shell(&front))
+            },
+            || target.as_deref().and_then(crate::pane_io::screen),
+        );
+    }
+    let target = crate::starting::target_of(profile, name);
+    let answer = crate::starting::once_up(
+        answer,
+        &crate::starting::listed_in(profile, project_id),
+        crate::starting::UP_WITHIN,
+    );
+    if answer["up"] == true {
+        return answer;
+    }
+    crate::starting::failed(answer, target.as_deref().and_then(crate::pane_io::screen))
+}
+
+/// How often a kept session's terminal is looked at before its shell being
+/// back in front counts as the CLI not having stayed.
+const LOOKS: usize = 10;
+
+pub(crate) fn pane_answer(
+    mut answer: serde_json::Value,
+    running: impl Fn() -> Option<bool>,
+    screen: impl FnOnce() -> Option<String>,
+) -> serde_json::Value {
+    // Wait past the daemon's quiet period and a transient startup process.
+    let mut seen = devpit_pty::Settling::new();
+    let mut last = None;
+    for _ in 0..LOOKS {
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        last = running();
+        if last.is_some_and(|agent| seen.looked(agent)) {
+            break;
+        }
+    }
+    // Nothing said is no failure: a message waits in devpit for its prompt.
+    if last != Some(false) {
         answer["up"] = serde_json::json!(true);
         answer["next"] = serde_json::json!(UP);
         return answer;
     }
-    crate::starting::once_up(
-        answer,
-        &crate::starting::listed_in(profile, project_id),
-        crate::starting::UP_WITHIN,
-    )
+    answer["next"] =
+        serde_json::json!("The agent did not stay up. Check its terminal tab before retrying.");
+    crate::starting::failed(answer, screen())
 }
 
 #[cfg(test)]

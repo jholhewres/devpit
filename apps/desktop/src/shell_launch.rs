@@ -4,7 +4,11 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use devpit_core::Store;
+use devpit_pty::shell;
 use devpit_rpc::{AgentLaunch, KnownAgent, MissingSignIn, PaneRunning, RpcError};
+
+// Identity precedes startup files, where a read looks just like a prompt.
+const FEATURES: &[shell::Feature] = &[shell::Feature::Marks, shell::Feature::Identity];
 
 /// The shell a new window starts, with the startup file that makes it speak.
 ///
@@ -16,15 +20,10 @@ use devpit_rpc::{AgentLaunch, KnownAgent, MissingSignIn, PaneRunning, RpcError};
 /// A failure to write it is not a failure to open a terminal. The person gets
 /// their shell, unwrapped and quiet, rather than no shell at all.
 pub(crate) fn wrapped_shell() -> Result<devpit_tmux::Shell, RpcError> {
-    use devpit_pty::shell;
-
     let program = shell::preferred(std::env::var("SHELL").ok().as_deref());
     let root = shell::root_for(&Store::root()?);
-    // Marks only. `Identity` is emitted once, as the shell starts, and a
-    // client attaches later — measured, it never arrives, and a feature that
-    // cannot reach anyone is worse on than off.
-    let features: &[shell::Feature] = if shell::install(&root).is_ok() {
-        &[shell::Feature::Marks]
+    let features = if shell::install(&root).is_ok() {
+        FEATURES
     } else {
         &[]
     };
@@ -519,12 +518,7 @@ pub async fn session_launch_agent(
     .await
     .map_err(|err| RpcError::internal(err.to_string()))?;
 
-    if let Ready::Busy(command) = ready {
-        return Err(RpcError::new(
-            devpit_rpc::ErrorCode::Conflict,
-            format!("this terminal is running {command}"),
-        ));
-    }
+    ready.check()?;
     if let Some(held) = held(missing) {
         return Ok(held);
     }
@@ -768,9 +762,20 @@ pub(crate) enum Ready {
     Prompt,
     /// Something else is in front of it, named.
     Busy(String),
-    /// It never settled. Sending anyway beats refusing: the worst case is a
-    /// line the shell drops, and refusing is a menu item that does nothing.
+    /// A shell without integration or foreground information.
     Unknown,
+    Question,
+}
+
+impl Ready {
+    pub(crate) fn check(self) -> Result<(), RpcError> {
+        let why = match self {
+            Self::Prompt | Self::Unknown => return Ok(()),
+            Self::Busy(command) => format!("this terminal is running {command}"),
+            Self::Question => "The shell is waiting for an answer at startup. Answer it in the terminal and retry.".to_owned(),
+        };
+        Err(RpcError::new(devpit_rpc::ErrorCode::Conflict, why))
+    }
 }
 
 /// How long to wait for a shell to reach its prompt.
@@ -787,33 +792,28 @@ pub(crate) fn settled(session: &str, pane_id: &str) -> Ready {
     let Ok(server) = crate::sessions::tmux_server() else {
         return Ready::Unknown;
     };
-    let deadline = std::time::Instant::now() + AT_MOST;
-    let mut settling = devpit_pty::Settling::new();
-
-    while std::time::Instant::now() < deadline {
-        let Ok(panes) = server.running(session) else {
-            return Ready::Unknown;
-        };
-        let Some(pane) = panes.into_iter().find(|one| one.leaf_id == pane_id) else {
-            return Ready::Unknown;
-        };
-        let fronts = devpit_pty::looking(std::slice::from_ref(&pane.tty));
-        let Some(front) = devpit_pty::front_on(&fronts, &pane.tty) else {
-            return Ready::Unknown;
-        };
-
-        let command = devpit_pty::agents::program_of(&front.argv).unwrap_or(pane.command);
-        if !devpit_pty::agents::idle_shell(&command) {
-            return Ready::Busy(command);
-        }
-        if settling.looked(devpit_pty::at_a_prompt(front)) {
-            return Ready::Prompt;
-        }
-        std::thread::sleep(BETWEEN_LOOKS);
-    }
-    Ready::Unknown
+    let target = format!("{session}:{pane_id}");
+    crate::pane_io::settled_on(
+        || {
+            let pane = server
+                .running(session)
+                .ok()?
+                .into_iter()
+                .find(|one| one.leaf_id == pane_id)?;
+            let fronts = devpit_pty::looking(std::slice::from_ref(&pane.tty));
+            let Some(front) = devpit_pty::front_on(&fronts, &pane.tty) else {
+                return Some(pane.command);
+            };
+            let program = devpit_pty::agents::program_of(&front.argv).unwrap_or(pane.command);
+            (!devpit_pty::agents::idle_shell(&program) || devpit_pty::at_a_prompt(front))
+                .then_some(program)
+        },
+        || crate::blocks::prompt(pane_id),
+        || server.capture_pane(&target).ok(),
+        AT_MOST,
+    )
 }
 
 #[cfg(test)]
 #[path = "shell_launch_tests.rs"]
-mod tests;
+pub(crate) mod tests;

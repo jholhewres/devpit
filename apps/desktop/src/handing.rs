@@ -91,25 +91,12 @@ pub(crate) fn hand(
             profile: profile_id.to_owned(),
             name: name.clone(),
             project_id: board.project_id.clone(),
-            project_name: project_name.clone(),
+            project_name,
             card_id: Some(card_id.to_owned()),
             cwd: cwd.display().to_string(),
             pane_id: pane_id.clone(),
         },
     );
-    // Looked for from now: before the CLI lists it, it may already be stopped
-    // on a question only the person can answer.
-    if !kept {
-        crate::starting::began(crate::starting::Starting {
-            profile: profile_id.to_owned(),
-            name: name.clone(),
-            project_id: board.project_id.clone(),
-            project_name,
-            cwd: cwd.display().to_string(),
-            pane_id: pane_id.clone(),
-            at: std::time::Instant::now(),
-        });
-    }
     let _ = tauri::Emitter::emit(
         app,
         crate::opening::TAB_OPENED,

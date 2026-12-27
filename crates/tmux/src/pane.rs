@@ -110,8 +110,24 @@ impl Server {
     /// possible key name, so a command containing `Enter`, `Space` or `C-c`
     /// typed something other than what it said.
     pub fn send_keys(&self, target: &str, keys: &str) -> Result<(), TmuxError> {
+        if !keys.is_empty() {
+            self.type_literal(target, keys)?;
+        }
+        self.press(target, &[Key::Enter])
+    }
+
+    /// Leave the line editable until its echo has been checked.
+    pub fn type_literal(&self, target: &str, keys: &str) -> Result<(), TmuxError> {
         self.require(&["send-keys", "-t", target, "-l", "--", keys])?;
-        self.require(&["send-keys", "-t", target, "Enter"])?;
+        Ok(())
+    }
+
+    /// PowerShell reverts a line with Escape. A host still runs a POSIX shell.
+    pub fn clear_input(&self, target: &str) -> Result<(), TmuxError> {
+        if cfg!(windows) && self.via.is_none() {
+            return self.press(target, &[Key::Escape]);
+        }
+        self.require(&["send-keys", "-t", target, "C-e", "C-u"])?;
         Ok(())
     }
 

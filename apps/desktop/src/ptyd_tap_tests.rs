@@ -40,6 +40,10 @@ impl Ears for Heard {
         self.ended.lock().expect("ended").extend(ended);
     }
 
+    fn replay_prompt(&self, _leaf: &str, bytes: &[u8]) {
+        self.segmenter.lock().unwrap().replay_prompt(bytes);
+    }
+
     fn window_on(&self, _leaf: &str) -> bool {
         self.window.load(Ordering::SeqCst)
     }
@@ -348,4 +352,61 @@ fn an_agent_outlives_the_desktop_killed_and_comes_back_in_its_alternate_screen()
     assert!(drawn, "{shown}");
     assert!(!shown.contains("on the primary"), "{shown}");
     assert!(modes.is_some_and(|modes| modes.application_cursor));
+}
+
+#[test]
+fn a_slow_zsh_starts_the_whole_command_and_reports_its_return_to_the_prompt() {
+    use crate::pane_io;
+    use crate::shell_launch::Ready;
+
+    let daemon = crate::ptyd_link::tests::serving();
+    let home = daemon.home.path();
+    let rc = "print 'starting'\nsleep 1\nPROMPT='ready> '\n";
+    let Some(launch) = crate::shell_launch::tests::zsh(home, rc) else {
+        return;
+    };
+    let leaf = "leaf_slow_zsh";
+    let pane = pane_number(leaf);
+    let tap = Arc::new(Tap::default());
+    let ears = Arc::new(Heard::default());
+    listening(&tap, &ears, home);
+    let asked = devpit_ptyd::pane::Asked {
+        rows: 24,
+        cols: 80,
+        cwd: home.display().to_string(),
+        argv: std::iter::once(launch.program).chain(launch.args).collect(),
+        env: launch.env,
+    };
+    crate::ptyd_link::spawn(home, pane, &asked).unwrap();
+    tap.heed("project", leaf);
+    let marked = || ears.segmenter.lock().unwrap().prompt();
+    let ready = pane_io::settled_on(
+        || {
+            tap.fronts
+                .lock()
+                .unwrap()
+                .program_of(pane)
+                .map(str::to_owned)
+        },
+        marked,
+        || tap.screen(pane),
+        Duration::from_secs(5),
+    );
+    assert!(matches!(ready, Ready::Prompt));
+    assert_eq!(marked(), Some(true));
+    let send = |s: &str| pane_io::write_at(home, pane, s.as_bytes());
+    pane_io::checked_line(
+        "command printf 'intact-%d' 42",
+        send,
+        || tap.screen(pane),
+        || send("\x05\x15"),
+        |rest| pane_io::write_at(home, pane, &pane_io::typed(rest)),
+    )
+    .unwrap();
+    assert!(until(|| tap
+        .screen(pane)
+        .is_some_and(|s| s.contains("intact-42"))
+        && marked() == Some(true)));
+    crate::ptyd_link::kill(home, pane);
+    hang_up(&tap);
 }
