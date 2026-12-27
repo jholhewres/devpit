@@ -260,6 +260,21 @@ pub fn offer(
     ended
 }
 
+/// Why the machine called `name` could not be reached for its key.
+fn unreached(err: &devpit_remote::LinkError, name: &str) -> String {
+    use devpit_remote::LinkError;
+    match err {
+        LinkError::Closed(4402) => {
+            format!("devpit.app did not let this account reach {name} through it")
+        }
+        LinkError::Closed(4404) => format!(
+            "{name} is not offering any more: make a new offer there, with this computer signed in to the same account"
+        ),
+        LinkError::Stranger => format!("what answered is not the {name} that made the offer"),
+        other => format!("could not reach {name}: {other}"),
+    }
+}
+
 /// Reaches the machine `offer` names through the relay, as the account
 /// signed in here, and takes the sync key it offers.
 pub fn join(origin: &str, token: &str, offer: &Offer, name: &str) -> Result<SyncKey, String> {
@@ -267,14 +282,8 @@ pub fn join(origin: &str, token: &str, offer: &Offer, name: &str) -> Result<Sync
     let socket = Relay::new(origin, token, &offer.host)
         .view()
         .map_err(|err| err.to_string())?;
-    let mut link = Link::call(socket, &keys, &offer.host, &offer.machine, MOST, WITHIN).map_err(|err| match err {
-        devpit_remote::LinkError::Closed(4404) => format!(
-            "{} is not offering any more: make a new offer there, with this computer signed in to the same account",
-            offer.name
-        ),
-        devpit_remote::LinkError::Stranger => format!("what answered is not the {} that made the offer", offer.name),
-        other => format!("could not reach {}: {other}", offer.name),
-    })?;
+    let mut link = Link::call(socket, &keys, &offer.host, &offer.machine, MOST, WITHIN)
+        .map_err(|err| unreached(&err, &offer.name))?;
     devpit_remote::relay::timeout(link.socket(), READ_WAIT);
     let taken = take_over(&mut link, &offer.secret, name);
     link.close();

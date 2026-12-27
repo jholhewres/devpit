@@ -69,9 +69,10 @@ pub(crate) fn send(text: &str, offered: &[Action], via: &[&str]) {
         };
         match sent {
             Ok(status) if status.is_success() => {}
-            Ok(status) => {
-                devpit_core::reports::background("hub", &format!("devpit.app answered {status}"))
-            }
+            Ok(status) => devpit_core::reports::background(
+                "hub",
+                &format!("devpit.app answered {}", status.as_u16()),
+            ),
             Err(_) => devpit_core::reports::background("hub", &"devpit.app did not answer"),
         }
     });

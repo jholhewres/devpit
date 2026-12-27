@@ -344,7 +344,7 @@ button.fld__b:hover:not(:disabled) { border-color: var(--border-strong); }
 .acc__act--danger { color: var(--danger); }
 .acc__tag { flex: none; font-size: var(--fs-xs); color: var(--text-3); }
 .acc__note { margin: 10px 2px 0; font-size: var(--fs-xs); line-height: 1.55; color: var(--text-3); }
-/* A link in a sentence, not a button: Plus is offered, never pushed. */
+/* A link in a sentence, not a button. */
 .plusl { padding: 0; border: 0; background: none; font: inherit; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
 .plusl:hover { color: var(--text); }
 

@@ -165,7 +165,7 @@ async fn said(text: &str, offered: &[Action]) {
         Ok(answer) if answer.status().is_success() => {}
         Ok(answer) => devpit_core::reports::background(
             "telegram",
-            &format!("devpit.app answered {}", answer.status()),
+            &format!("devpit.app answered {}", answer.status().as_u16()),
         ),
         Err(_) => devpit_core::reports::background("telegram", &"devpit.app did not answer"),
     }
@@ -232,6 +232,16 @@ struct Code {
     bot: String,
 }
 
+/// Why devpit.app gave no code, for the person. An older one answers 402 naming
+/// a plan, which the app has none of.
+fn refusal(status: u16, said: Option<String>) -> String {
+    match (status, said) {
+        (402, _) => "devpit.app did not let this account use its bot".to_owned(),
+        (_, Some(said)) => said,
+        (_, None) => "devpit.app refused it".to_owned(),
+    }
+}
+
 /// `telegram.use_devpit` — a single-use code from devpit.app, and the link
 /// that sends it to devpit's bot.
 pub(crate) async fn link() -> Result<TelegramStatus, RpcError> {
@@ -252,10 +262,9 @@ pub(crate) async fn link() -> Result<TelegramStatus, RpcError> {
         struct Refused {
             message: String,
         }
-        let why = answer
-            .json::<Refused>()
-            .await
-            .map_or_else(|_| "devpit.app refused it".to_owned(), |said| said.message);
+        let status = answer.status().as_u16();
+        let said = answer.json::<Refused>().await.ok().map(|said| said.message);
+        let why = refusal(status, said);
         return Err(RpcError::new(devpit_rpc::ErrorCode::Invalid, why));
     }
     let code: Code = answer

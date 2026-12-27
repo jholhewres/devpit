@@ -129,8 +129,14 @@ async fn refused(response: reqwest::Response) -> SyncError {
         .and_then(|body| serde_json::from_slice::<Refusal>(&body).ok())
         .map(|refusal| refusal.message.chars().take(300).collect::<String>())
         .unwrap_or_else(|| status.to_string());
-    match status.as_u16() {
+    refusal(status.as_u16(), said)
+}
+
+fn refusal(status: u16, said: String) -> SyncError {
+    match status {
         401 => SyncError::SignedOut,
+        // An older devpit.app names a plan here, which the app has none of.
+        402 => SyncError::Refused("this account cannot sync there".to_owned()),
         409 => SyncError::Stale,
         413 => SyncError::TooLarge(said),
         _ => SyncError::Refused(said),
@@ -211,3 +217,7 @@ pub fn too_large(size: usize) -> SyncError {
         MOST_BLOB / 1024
     ))
 }
+
+#[cfg(test)]
+#[path = "blobs_tests.rs"]
+mod tests;

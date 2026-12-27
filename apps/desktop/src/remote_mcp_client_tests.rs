@@ -1,4 +1,4 @@
-use super::{decoded, file, keep, offer_of, read, Paired};
+use super::{decoded, file, keep, offer_of, read, why, LinkError, Paired};
 
 const SECRET: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -76,4 +76,12 @@ fn this_ends_key_is_kept_for_this_user_alone() {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+}
+
+#[test]
+fn an_older_servers_refusal_is_said_in_words_and_not_as_a_code() {
+    assert_eq!(
+        why(&LinkError::Closed(4402), "studio"),
+        "devpit.app did not let this account reach another machine through it"
+    );
 }
