@@ -911,3 +911,24 @@ fn nothing_takes_a_brief_past_its_ceiling() {
     );
     assert!(brief.ends_with('…'));
 }
+
+/// Whoever starts a session is told when its task did not go whole.
+#[test]
+fn a_task_cut_to_fit_is_said_to_whoever_sent_it() {
+    let rules = vec!["\n\n## Rules for sessions\n\nBe brief.".to_owned()];
+    let mut answer = serde_json::json!({ "name": "one" });
+    let whole = brief_from("Do the work.", None, rules.clone());
+    super::said_cut(&mut answer, "Do the work.\n", &whole);
+    assert!(answer.get("cut").is_none(), "{answer}");
+
+    let task: String = (0..3_000).map(|at| format!("ação {at} ")).collect();
+    for preamble in [None, Some("You are on a host.")] {
+        let brief = brief_from(&task, preamble, rules.clone());
+        let sent = super::cut_at(&task, &brief).expect("cut");
+        let kept: String = task.chars().take(sent).collect();
+        assert!(brief.contains(&format!("{kept}…")), "{sent}");
+        super::said_cut(&mut answer, &task, &brief);
+        let said = answer["cut"].as_str().expect("said");
+        assert!(said.contains(&sent.to_string()), "{said}");
+    }
+}

@@ -459,6 +459,31 @@ fn brief_from(prompt: &str, preamble: Option<&str>, blocks: Vec<String>) -> Stri
     under_the_ceiling(brief)
 }
 
+/// Says on a start's `answer` that `task` did not go whole in `brief`, how
+/// much of it did, and what to do: the session cannot know what it lost.
+pub(crate) fn said_cut(answer: &mut serde_json::Value, task: &str, brief: &str) {
+    let Some(sent) = cut_at(task, brief) else {
+        return;
+    };
+    let whole = task.trim().chars().count();
+    answer["cut"] = serde_json::json!(format!(
+        "The session got only the first {sent} of the prompt's {whole} characters: a first message holds {LONGEST_BRIEF}, the rules for sessions included. Send it the rest as a message."
+    ));
+}
+
+/// How many of the task's characters `brief` carries, when not all of them.
+fn cut_at(task: &str, brief: &str) -> Option<usize> {
+    let task = task.trim();
+    if brief.contains(task) {
+        return None;
+    }
+    let ends: Vec<usize> = task.char_indices().map(|(at, _)| at).collect();
+    Some(
+        ends.partition_point(|&end| brief.contains(&task[..end]))
+            .saturating_sub(1),
+    )
+}
+
 /// A brief never passes its ceiling: what cannot fit is cut and marked, as
 /// a task's tail is. The belt behind every budget above: the budgets leave
 /// nothing loose of a bounded size but the absolute path the notice names
