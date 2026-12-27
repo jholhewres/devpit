@@ -307,6 +307,12 @@ fn hear_post(sink: &impl HookSink, posted: &Posted, seq: u64) -> &'static str {
                 }
             }
             sink.to_window("agent:happening", describe(&happening));
+            // Before the island: its seed leaves alone a pane that has spoken.
+            if let (Some(pane), Some(doing)) =
+                (posted.pane.as_deref(), state_of_event(&happening.event))
+            {
+                crate::pane_said::heard(pane, doing);
+            }
             crate::island_feed::heard(sink, posted.pane.as_deref(), &happening, now_ms());
             heard(sink, posted.pane.as_deref(), &happening, seq)
         }
@@ -334,7 +340,6 @@ fn heard(
     };
     let doing = state_of_event(&happening.event);
     if let Some(doing) = doing {
-        crate::pane_said::heard(pane, doing);
         crate::session_bus::heard(pane, doing);
     }
     let state = pane_word(doing);
