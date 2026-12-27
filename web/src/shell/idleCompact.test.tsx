@@ -37,6 +37,8 @@ describe('compacting an idle conversation', () => {
   it('is never unless chosen, and takes when and past how many tokens', async () => {
     render(<IdleCompact profileId="claude" />)
     await waitFor(() => expect(screen.getByText('Never').getAttribute('aria-selected')).toBe('true'))
+    /* Drawn as Never before the setting is read, and clickable only after. */
+    await waitFor(() => expect(screen.getByText<HTMLButtonElement>('Just before expiry').disabled).toBe(false))
     fireEvent.click(screen.getByText('Just before expiry'))
     await waitFor(() => expect(write).toHaveBeenLastCalledWith('claude', { when: 'expiry', tokens: 200000 }))
     const tokens = await screen.findByLabelText('Compact past this many tokens')
