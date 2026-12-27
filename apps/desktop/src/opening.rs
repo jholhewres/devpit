@@ -287,20 +287,29 @@ pub(crate) fn typed_in(
     let state = app.state::<crate::sessions::SessionState>();
     let layout = crate::sessions::ensure_at(&state, project_id, tab_id, cwd)?;
     let target = crate::pane_io::target_in(&layout, &layout.focused_id);
-    crate::pane_io::settled(&target).check()?;
-    // Before the CLI looks: a session stopped on the trust question is not up.
-    crate::folder_trust::trust(&[cwd]);
-    match launch {
-        Some(launch) => type_agent(
-            crate::sessions::store().ok().as_ref(),
-            None,
-            project_id,
-            &layout.focused_id,
-            &target,
-            line,
-            launch,
-        )?,
-        None => crate::pane_io::send_line(&target, line)?,
+    let typed = crate::pane_io::settled(&target).check_new().and_then(|()| {
+        // Before the CLI looks: a session stopped on the trust question is not up.
+        crate::folder_trust::trust(&[cwd]);
+        match launch {
+            Some(launch) => type_agent(
+                crate::sessions::store().ok().as_ref(),
+                None,
+                project_id,
+                &layout.focused_id,
+                &target,
+                line,
+                launch,
+            ),
+            None => crate::pane_io::send_line(&target, line),
+        }
+    });
+    if let Err(err) = typed {
+        // The person is told to answer in this terminal: it has to be there.
+        let _ = app.emit(
+            TAB_OPENED,
+            serde_json::json!({ "projectId": project_id, "tabId": tab_id, "paneId": layout.focused_id }),
+        );
+        return Err(err);
     }
     crate::trust_answer::watch(target);
     Ok(layout.focused_id)

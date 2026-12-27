@@ -406,6 +406,14 @@ fn an_old_command_in_the_prompt_cannot_stand_in_for_the_echo() {
     assert!(echoed("$ ", "$ claude\n  claude  claude-monitor", "claude"));
 }
 
+#[test]
+fn a_new_terminal_on_a_shell_devpit_does_not_know_is_started_in() {
+    assert!(Ready::Busy("oursh".into()).check_new().is_ok());
+    assert!(Ready::Busy("oursh".into()).check().is_err());
+    assert!(Ready::Busy("claude".into()).check_new().is_err());
+    assert!(Ready::Question.check_new().is_err());
+}
+
 /// A `.bashrc` that ends in `exec fish` never marks a prompt: the line is
 /// typed as it always was, its echo checked.
 #[test]
@@ -420,4 +428,19 @@ fn startup_files_that_hand_over_to_another_shell_do_not_refuse_the_start() {
     };
     assert!(matches!(looked("me@here ~/work> "), Ready::Unknown));
     assert!(matches!(looked("Choose an option: "), Ready::Question));
+}
+
+/// A script the startup files run is in front under its own name, and may be
+/// the one asking: a new terminal is not typed into over its question.
+#[test]
+fn a_startup_script_that_asks_is_a_question_whatever_runs_it() {
+    for front in ["bash", "python3"] {
+        let ready = settled_on(
+            || Some(front.to_owned()),
+            || Some(false),
+            || Some("Continue? ".to_owned()),
+            Duration::from_millis(300),
+        );
+        assert!(matches!(ready, Ready::Question), "{front}");
+    }
 }

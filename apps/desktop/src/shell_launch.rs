@@ -772,6 +772,19 @@ impl Ready {
         };
         Err(RpcError::new(devpit_rpc::ErrorCode::Conflict, why))
     }
+
+    /// [`Self::check`] for a terminal devpit just opened: a program it does
+    /// not know there is most likely the person's own shell.
+    pub(crate) fn check_new(self) -> Result<(), RpcError> {
+        match self {
+            Self::Busy(command)
+                if devpit_pty::agents::recognise(std::slice::from_ref(&command)).is_none() =>
+            {
+                Ok(())
+            }
+            other => other.check(),
+        }
+    }
 }
 
 /// How long to wait for a shell to reach its prompt.

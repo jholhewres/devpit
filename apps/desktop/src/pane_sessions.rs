@@ -295,7 +295,7 @@ pub(crate) fn pane_answer(
         return answer;
     }
     answer["next"] =
-        serde_json::json!("The agent did not stay up. Check its terminal tab before retrying.");
+        serde_json::json!("devpit did not see the agent stay up. Read `tail` and its terminal tab before starting another.");
     crate::starting::failed(answer, screen())
 }
 

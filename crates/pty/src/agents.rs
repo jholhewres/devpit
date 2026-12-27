@@ -349,7 +349,10 @@ pub fn recognise(argv: &[String]) -> Option<&'static Known> {
 ///
 /// Anything else in the foreground is a program the person started, which is
 /// what the row exists to show.
-pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "sh", "dash", "ksh", "csh", "tcsh"];
+pub const SHELLS: &[&str] = &[
+    "bash", "zsh", "fish", "sh", "dash", "ksh", "csh", "tcsh", "ash", "mksh", "nu", "elvish",
+    "xonsh",
+];
 
 /// Whether the pane is merely sitting at a prompt.
 pub fn idle_shell(program: &str) -> bool {

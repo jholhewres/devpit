@@ -109,7 +109,9 @@ pub(crate) fn argv(target: &str, lines: i32, state: Held) -> Option<Vec<String>>
 
 /// The shells a nudge may press Enter in: at their prompt, an empty line runs
 /// nothing and draws the prompt again.
-const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "sh", "dash"];
+const SHELLS: [&str; 10] = [
+    "bash", "zsh", "fish", "sh", "dash", "ash", "mksh", "nu", "elvish", "xonsh",
+];
 
 /// PowerShell, the shell a Windows pane starts, by the name psmux gives it.
 #[cfg(windows)]
