@@ -443,10 +443,12 @@ pub(crate) fn latest_conversation(project: &str) -> String {
         .unwrap_or_else(|| ulid::Ulid::generate().to_string().to_lowercase())
 }
 
-/// The first of `threads`, newest first, begun on `profile` or on none yet.
+/// The first of `threads`, newest first, begun on `profile` or on none yet:
+/// never a routine's, which is held to a routine's tools.
 pub(crate) fn latest_on(threads: Vec<devpit_rpc::Thread>, profile: Option<&str>) -> Option<String> {
     threads
         .into_iter()
+        .filter(|one| one.routine.is_none())
         .find(|one| profile.is_none_or(|profile| one.profile.is_empty() || one.profile == profile))
         .map(|one| one.id)
 }

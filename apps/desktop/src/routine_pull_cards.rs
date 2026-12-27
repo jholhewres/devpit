@@ -43,6 +43,7 @@ pub(crate) fn claim(
         text(params, "title").ok_or("a card needs a title: pass `title`, the pull request's")?;
 
     let (host, path) = placed(&repository)?;
+    let host = host.map(real_host);
     let (project, host) = held(projects, host.as_deref(), &path, &repository)?;
     let store = crate::projects::store().map_err(said)?;
     reached(&store, here, project)?;
@@ -158,6 +159,16 @@ fn placed(repository: &str) -> Result<(Option<String>, String), String> {
     Ok((host, path))
 }
 
+/// A host as the web has it. An SSH alias of the person's (`github-work`,
+/// `github.com-work`) opens nowhere; pull requests are read from github.com.
+fn real_host(host: String) -> String {
+    let alias = !host.contains('.') || host.starts_with("github.com-") || host == "ssh.github.com";
+    match alias {
+        false => host,
+        true => "github.com".to_owned(),
+    }
+}
+
 /// The project whose git origin is this repository's, and the host the
 /// claim is keyed by: the caller's when the repository named one, else the
 /// project's own — so both spellings of one repository meet one key. No
@@ -173,7 +184,7 @@ fn held<'a>(
     for project in projects.iter().filter(|one| one.orchestrator.is_none()) {
         let (theirs, their_path) = match project.origin.as_deref().and_then(|url| placed(url).ok())
         {
-            Some(placed) => placed,
+            Some((theirs, their_path)) => (theirs.map(real_host), their_path),
             None => continue,
         };
         if their_path != path || (host.is_some_and(|host| theirs.as_deref() != Some(host))) {

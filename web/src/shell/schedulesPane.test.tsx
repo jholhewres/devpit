@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Schedule, Schedules } from '../gen/bindings'
@@ -67,8 +67,12 @@ const listed: Schedules = {
 }
 
 const called = vi.fn()
+let refused: string | null = null
 vi.mock('./live', () => ({
-  ask: async (call: () => unknown) => ({ data: await call(), error: null, loading: false }),
+  ask: async (call: () => unknown) => {
+    const data = await call()
+    return { data: refused ? null : data, error: refused, loading: false }
+  },
   commands: new Proxy(
     {},
     {
@@ -99,6 +103,7 @@ const { SchedulesPane } = await import('./SchedulesPane')
 afterEach(() => {
   cleanup()
   called.mockClear()
+  refused = null
 })
 
 const row = async (title: string): Promise<HTMLElement> => (await screen.findByText(title)).closest('[role="row"]') as HTMLElement
@@ -210,6 +215,7 @@ describe('the Schedules menu of an orchestrator', () => {
     }))
 
     /* An interval runs at least every five minutes. */
+    await waitFor(() => expect(screen.queryByLabelText('Prompt')).toBeNull())
     fireEvent.click(screen.getByText('New routine'))
     fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Watch CI' } })
     fireEvent.change(screen.getByLabelText('Runs'), { target: { value: 'interval' } })
@@ -224,6 +230,7 @@ describe('the Schedules menu of an orchestrator', () => {
     }))
 
     /* Hours are minutes to the contract. */
+    await waitFor(() => expect(screen.queryByLabelText('Prompt')).toBeNull())
     fireEvent.click(screen.getByText('New routine'))
     fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Watch CI' } })
     fireEvent.change(screen.getByLabelText('Runs'), { target: { value: 'interval' } })
@@ -234,6 +241,16 @@ describe('the Schedules menu of an orchestrator', () => {
       kind: 'prompt',
       cadence: { kind: 'interval', everyMinutes: 120 },
     }))
+  })
+
+  it('keeps the prompt that was written when it could not be saved', async () => {
+    render(<SchedulesPane />)
+    fireEvent.click(await screen.findByText('New routine'))
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Watch CI' } })
+    refused = 'an orchestrator keeps at most 20 routines'
+    fireEvent.click(screen.getByText('Save routine'))
+    expect((await screen.findByRole('alert')).textContent).toBe(refused)
+    expect((screen.getByLabelText('Prompt') as HTMLTextAreaElement).value).toBe('Watch CI')
   })
 
   it('a_schedule_row_shows_next_run_daily_count_pending_retry_and_failure', async () => {

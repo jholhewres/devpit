@@ -55,6 +55,7 @@ pub(crate) fn adopt(
             rewind: Default::default(),
             cwd,
             context: None,
+            routine: None,
         },
     )
 }

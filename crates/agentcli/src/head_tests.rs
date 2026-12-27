@@ -14,6 +14,7 @@ fn head(profile: &str) -> Head {
         rewind: Default::default(),
         cwd: None,
         context: None,
+        routine: None,
     }
 }
 
@@ -95,6 +96,7 @@ fn opened(fork_at: Option<&str>) -> crate::head::Head {
         },
         cwd: None,
         context: None,
+        routine: None,
     }
 }
 

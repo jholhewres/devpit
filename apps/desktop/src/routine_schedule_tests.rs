@@ -6,7 +6,7 @@ use devpit_core::Store;
 use devpit_rpc::{Cadence, Kept, Routine, RoutineKind, LEAST_INTERVAL_MINUTES};
 use serde_json::json;
 
-use super::{equivalent, next_run, paused, saved, MOST_PROMPT_CHARS, MOST_ROUTINES};
+use super::{equivalent, next_run, paused, retimed, saved, MOST_PROMPT_CHARS, MOST_ROUTINES};
 
 /// Friday 2026-11-13, 00:00 UTC.
 const FRIDAY: i64 = 1_794_528_000;
@@ -218,6 +218,23 @@ fn a_routine_resumed_after_missed_times_delivers_once() {
         Some(due),
         "the cadence moves on only once that one is delivered"
     );
+}
+
+/// devpit opened after the clocks changed, on a prompt already due: it still
+/// runs, and only the times after it move.
+#[test]
+fn a_due_prompt_keeps_its_time_when_the_clocks_change() {
+    let mut all = Vec::new();
+    let fixed = Cadence::Fixed {
+        minute: 9 * 60,
+        days: vec![0, 1, 2, 3, 4, 5, 6],
+        zone: "Europe/Lisbon".to_owned(),
+        offset_minutes: 60,
+    };
+    saved(&mut all, None, prompt(fixed), FRIDAY).expect("saved");
+    let due = all[0].next_at.expect("next");
+    assert!(retimed(&mut all[0], "Europe/Lisbon", 0, due + HOUR));
+    assert_eq!(all[0].next_at, Some(due));
 }
 
 #[test]

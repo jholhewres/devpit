@@ -370,6 +370,31 @@ fn a_claim_takes_any_owner_whose_repository_maps_to_a_project() {
     );
 }
 
+/// An origin through an SSH alias of the person's, for one of several
+/// accounts: the pull request is still on github.com, and so is its link.
+#[test]
+fn a_claim_lands_on_a_project_cloned_through_an_ssh_alias() {
+    let seeded = Seeded::new("git@github-work:newfold/alias-5510.git");
+    for repository in [
+        "https://github.com/newfold/alias-5510",
+        "git@github.com-work:newfold/alias-5510.git",
+        "newfold/alias-5510",
+    ] {
+        let said = claimed(
+            seeded.at(),
+            json!({
+                "repository": repository,
+                "number": 5,
+                "url": "https://github.com/newfold/alias-5510/pull/5",
+                "title": "Through an alias",
+            }),
+        );
+        assert_eq!(said["column"], json!(seeded.column("inbox")), "{said}");
+    }
+    let store = crate::projects::store().expect("store");
+    assert_eq!(store.cards(&seeded.project).expect("cards").len(), 1);
+}
+
 /// What a claim cannot decide alone, it refuses rather than guesses: a
 /// repository no project keeps, one two projects keep, and a board with
 /// no column of waiting work that runs no step.

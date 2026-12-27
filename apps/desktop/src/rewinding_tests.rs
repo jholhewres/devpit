@@ -48,6 +48,7 @@ fn two_turns(home: &Path) {
             title: None,
             cwd: None,
             context: None,
+            routine: None,
             rewind: Rewind {
                 fork_at: None,
                 anchors: vec![anchor("turn_1", "u-1"), anchor("turn_2", "u-2")],

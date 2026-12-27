@@ -34,6 +34,7 @@ fn head(profile: &str, cost: f64) -> Head {
         rewind: Default::default(),
         cwd: None,
         context: None,
+        routine: None,
     }
 }
 

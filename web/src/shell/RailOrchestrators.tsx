@@ -23,9 +23,10 @@ import { Icon } from './Icon'
  * person's: they are where the person looks at all of it at once.
  */
 
-/** The conversation to pick back up: the one last spoken in. */
+/** The conversation to pick back up: the one last spoken in, never a
+ *  routine's, which is held to a routine's tools. */
 export const lastSpoken = (threads: readonly Thread[]): Thread | undefined =>
-  [...threads].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))[0]
+  threads.filter((one) => !one.routine).sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))[0]
 
 /** The conversations on the account an orchestrator speaks as now: one begun
  *  on another stays with it, and a switch starts a new one. */

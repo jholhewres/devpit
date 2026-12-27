@@ -163,12 +163,10 @@ pub(crate) fn talks() -> Result<RemoteTalks, String> {
             let profile = one.orchestrator?;
             let latest = crate::threads::chat_list_now(one.id.clone())
                 .ok()
-                .and_then(|listed| listed.conversations.into_iter().next());
+                .and_then(|listed| crate::channel_talk::latest_on(listed.conversations, None));
             Some(RemoteOrchestrator {
-                conversation: latest.map_or_else(
-                    || ulid::Ulid::generate().to_string().to_lowercase(),
-                    |thread| thread.id,
-                ),
+                conversation: latest
+                    .unwrap_or_else(|| ulid::Ulid::generate().to_string().to_lowercase()),
                 project: one.id,
                 name: one.name,
                 profile,

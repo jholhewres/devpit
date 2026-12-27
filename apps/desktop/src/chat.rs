@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use devpit_agentcli::driver::driver_for;
-use devpit_agentcli::head::{head_path, read_head, remaining, settled, write_head};
+use devpit_agentcli::head::{head_path, read_head, remaining, settled};
 use devpit_agentcli::store::{append, conversation_path};
 use devpit_agentcli::talk::{Said, Say};
 use devpit_rpc::{Ask, Conversation, ErrorCode, Frame, Message, RpcError, TurnEnd};
@@ -96,7 +96,8 @@ pub async fn chat_send(
     // it spawns.
     let locale = crate::session_locale::of_conversation(&conversation_id, head.is_none());
     crate::orchestrator::born(&project_id, locale, head.is_none());
-    let env = crate::chat_turn::env_of(locale, &profile, &conversation_id, from.as_ref());
+    let origin = crate::routine_turn::origin(head.as_ref(), from.as_ref());
+    let env = crate::chat_turn::env_of(locale, &profile, &conversation_id, origin.as_ref());
     let mcp = crate::agent_reach::chat_mcp(locale, &profile);
     let reach = crate::orchestrator::reaches(&project_id);
     let address = crate::orchestrator::address_of(&project_id);
@@ -117,7 +118,7 @@ pub async fn chat_send(
 
     // Written before the turn runs: an interrupted first turn still leaves the
     // conversation tied to the account that opened it.
-    let opening = crate::chat_turn::opening(
+    let mut opening = crate::chat_turn::opening(
         head.as_ref(),
         &profile_id,
         model.clone(),
@@ -126,7 +127,7 @@ pub async fn chat_send(
         effort,
         now(),
     );
-    let _ = write_head(&head_file, &opening);
+    let routine = crate::routine_turn::opened(&head_file, &mut opening, origin.as_ref())?;
     let resuming = opening.session_id.clone();
     let forking = opening.rewind.fork_at.clone();
     let mode = opening.permission.clone();
@@ -139,7 +140,8 @@ pub async fn chat_send(
         &sessions,
         &profile,
         mode.as_deref(),
-    );
+    )
+    .filter(|_| !routine);
     // Every frame goes through the relay, so a chat reopened mid-turn can join.
     // A turn on a resident process may wait for a woken one: it is heard after it.
     // The relay keeps frames whole for the Remote, and cuts each once for the windows.
@@ -209,7 +211,7 @@ pub async fn chat_send(
             control: Some(&control),
             on_session: Some(&hold),
             add_dirs: &reach,
-            name: address.as_deref(),
+            name: address.as_deref().filter(|_| !routine),
         };
         let compacted =
             crate::idle_compact::on_return(&idle, staying.clone(), &*driver, &turn, &sink);
@@ -327,7 +329,9 @@ pub async fn chat_send(
     };
     let _ = append(&file, &answered);
     // Once the answer is written: the timer counts idle from the transcript.
-    crate::idle_compact::arm(&app, &project_id, &conversation_id, &profile_id, &at);
+    if !routine {
+        crate::idle_compact::arm(&app, &project_id, &conversation_id, &profile_id, &at);
+    }
     drop(guard);
     Ok(end)
 }

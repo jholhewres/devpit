@@ -108,6 +108,7 @@ pub(crate) fn deliver_routine(
         || {
             crate::remote_talk::where_of(&letter.project, &letter.conversation).and_then(
                 |(history, orchestrator, root)| {
+                    runs_routines(orchestrator.as_deref())?;
                     routine_ask(
                         &letter,
                         &history,
@@ -125,9 +126,7 @@ pub(crate) fn deliver_routine(
                     Ok(end) => settled(Outcome::Ended(end)),
                     // The conversation had a turn between the claim and this
                     // one: the letter waits for its end, and nothing counts.
-                    Err(err) if matches!(err.code, ErrorCode::Conflict | ErrorCode::Busy) => {
-                        settled(Outcome::Waited)
-                    }
+                    Err(err) if waits(&err.code, updating(app)) => settled(Outcome::Waited),
                     Err(_) => settled(Outcome::NeverLeft),
                 }
                 // Held until the state took the end, so a clock that comes
@@ -137,6 +136,34 @@ pub(crate) fn deliver_routine(
             });
         },
     )
+}
+
+/// Whether a turn refused with `code` only waits its moment: the
+/// conversation is taken, or an update holds everything. A CLI that would
+/// not start answers `Busy` too, and that is a failure: waited for, it was
+/// tried again every minute and never paused the routine.
+fn waits(code: &ErrorCode, updating: bool) -> bool {
+    matches!(code, ErrorCode::Conflict) || (matches!(code, ErrorCode::Busy) && updating)
+}
+
+fn updating(app: &tauri::AppHandle) -> bool {
+    use tauri::Manager;
+    app.try_state::<crate::update::Updating>()
+        .is_some_and(|one| crate::update::starting_refused(&one.state()).is_some())
+}
+
+/// Refuses a free prompt on an account whose CLI cannot be held to a list of
+/// tools: its turn would be refused every time.
+pub(crate) fn runs_routines(profile: Option<&str>) -> Result<(), String> {
+    let Some(id) = profile else { return Ok(()) };
+    let (profile, _) = crate::chat_turn::spawnable(id).map_err(|err| err.message)?;
+    match devpit_agentcli::driver::driver_for(&profile.driver, &profile.base) {
+        Some(driver) if driver.allowlists_tools() => Ok(()),
+        _ => Err(format!(
+            "{} cannot be held to a routine's tools: a routine with a prompt needs a Claude Code account",
+            profile.label
+        )),
+    }
 }
 
 /// One letter's delivery, in the one order it keeps: a busy orchestrator
