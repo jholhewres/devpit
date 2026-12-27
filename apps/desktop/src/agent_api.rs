@@ -870,24 +870,26 @@ fn respond_in(
             let runs_as = crate::opening::runs_as(profile, text("profile").as_deref())?;
             // The session's language, of the moment it is started.
             let locale = crate::session_locale::SessionLocale::capture();
-            let started = crate::opening::open(
+            let task = crate::project_agent::nudged(
+                locale,
+                &text("prompt").unwrap_or_default(),
+                Path::new(&project.root_path),
+            );
+            let brief = crate::orchestrator_notes::briefed(
+                locale,
+                Path::new(&here.root_path),
+                &task,
+                Some(crate::orchestrator_notes::ProjectName {
+                    id: &project.id,
+                    name: &project.name,
+                }),
+                crate::opening::by_bus(profile, &runs_as),
+            );
+            let mut started = crate::opening::open(
                 app,
                 project,
                 profile,
-                &crate::orchestrator_notes::briefed(
-                    locale,
-                    Path::new(&here.root_path),
-                    &crate::project_agent::nudged(
-                        locale,
-                        &text("prompt").unwrap_or_default(),
-                        Path::new(&project.root_path),
-                    ),
-                    Some(crate::orchestrator_notes::ProjectName {
-                        id: &project.id,
-                        name: &project.name,
-                    }),
-                    crate::opening::by_bus(profile, &runs_as),
-                ),
+                &brief,
                 crate::opening::Wanted {
                     name: text("name").as_deref(),
                     model: text("model").as_deref(),
@@ -895,6 +897,7 @@ fn respond_in(
                 },
             )
             .map_err(said)?;
+            crate::orchestrator_notes::said_cut(&mut started, &task, &brief);
             crate::pane_sessions::once_up(started, profile, &project.id)
         }
         "start" => {
@@ -902,25 +905,27 @@ fn respond_in(
             let runs_as = crate::opening::runs_as(profile, text("profile").as_deref())?;
             // The session's language, of the moment it is started.
             let locale = crate::session_locale::SessionLocale::capture();
-            let started = crate::handing::hand(
+            let task = crate::project_agent::nudged(
+                locale,
+                &text("prompt").unwrap_or_default(),
+                Path::new(&project.root_path),
+            );
+            let brief = crate::orchestrator_notes::briefed(
+                locale,
+                Path::new(&here.root_path),
+                &task,
+                Some(crate::orchestrator_notes::ProjectName {
+                    id: &project.id,
+                    name: &project.name,
+                }),
+                crate::opening::by_bus(profile, &runs_as),
+            );
+            let mut started = crate::handing::hand(
                 app.ok_or("devpit's window is not running")?,
                 &board,
                 profile,
                 &card_id,
-                &crate::orchestrator_notes::briefed(
-                    locale,
-                    Path::new(&here.root_path),
-                    &crate::project_agent::nudged(
-                        locale,
-                        &text("prompt").unwrap_or_default(),
-                        Path::new(&project.root_path),
-                    ),
-                    Some(crate::orchestrator_notes::ProjectName {
-                        id: &project.id,
-                        name: &project.name,
-                    }),
-                    crate::opening::by_bus(profile, &runs_as),
-                ),
+                &brief,
                 crate::opening::Wanted {
                     name: text("name").as_deref(),
                     model: text("model").as_deref(),
@@ -931,6 +936,7 @@ fn respond_in(
                 (asked.params.get("checkout").and_then(Value::as_bool) == Some(false))
                     .then(|| Path::new(&project.root_path)),
             )?;
+            crate::orchestrator_notes::said_cut(&mut started, &task, &brief);
             crate::pane_sessions::once_up(started, profile, &project.id)
         }
         _ => unreachable!("checked against METHODS above"),

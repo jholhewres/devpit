@@ -117,6 +117,8 @@ pub(crate) struct Planned {
     pub path: String,
     pub name: String,
     pub line: String,
+    /// What the session is told first, to say when the prompt did not fit.
+    pub brief: String,
 }
 
 /// Plans a start on a host the project is linked to, for the orchestrator in
@@ -159,6 +161,7 @@ pub(crate) fn planned(
         path,
         name,
         line,
+        brief,
     })
 }
 
@@ -180,6 +183,7 @@ pub(crate) fn started(
         path,
         name,
         line,
+        brief,
     } = planned(&store, root, project, profile, runs_as, asked)?;
     let opened = crate::host_panes::opened_tab(app, &project.id, &host.id).map_err(said)?;
     let target = crate::pane_io::target_of(&project.id, &opened.pane_id).map_err(said)?;
@@ -214,6 +218,7 @@ pub(crate) fn started(
             host.name
         ));
     }
+    crate::orchestrator_notes::said_cut(&mut answer, asked.prompt, &brief);
     Ok(answer)
 }
 
