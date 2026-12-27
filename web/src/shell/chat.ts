@@ -199,7 +199,7 @@ export const modeName = (id: string): string =>
 
 /* How hard the agent is asked to think, as words rather than the CLI's own
    tokens: `xhigh` is an argument, not a label. */
-const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
 
 export const effortName = (effort: string): string =>
   EFFORT_LEVELS.includes(effort) ? t(`sessions.effort.${effort}`) : effort

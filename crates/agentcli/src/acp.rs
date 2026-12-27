@@ -300,6 +300,7 @@ impl Session {
             name: model.clone(),
             id: model,
             unavailable: Some(why),
+            ..OfferedModel::default()
         });
     }
 
@@ -495,7 +496,7 @@ fn offers_in(list: &Value, id: &str) -> Vec<OfferedModel> {
             Some(OfferedModel {
                 id,
                 name,
-                unavailable: None,
+                ..OfferedModel::default()
             })
         })
         .collect()

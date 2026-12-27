@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use devpit_rpc::{ErrorCode, RpcError, SessionInit};
 
-fn plain(id: &str) -> bool {
+pub(crate) fn plain(id: &str) -> bool {
     !id.is_empty() && !id.contains(['/', '\\']) && !id.starts_with('.')
 }
 
@@ -83,6 +83,7 @@ mod tests {
                 id: "gpt-5".to_owned(),
                 name: "gpt-5".to_owned(),
                 unavailable: Some("Invalid model value: gpt-5".to_owned()),
+                ..Default::default()
             }],
             slash_commands: vec!["compact".into(), "clear".into(), "statusline".into()],
             terminal_slash_commands: vec!["statusline".into()],

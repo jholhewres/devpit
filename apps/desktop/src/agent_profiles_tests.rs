@@ -445,6 +445,7 @@ fn offer(id: &str, name: &str, unavailable: Option<&str>) -> devpit_rpc::Offered
         id: id.to_owned(),
         name: name.to_owned(),
         unavailable: unavailable.map(str::to_owned),
+        ..Default::default()
     }
 }
 

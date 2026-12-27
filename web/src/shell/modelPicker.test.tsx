@@ -55,7 +55,7 @@ describe('the model picker', () => {
     opened([claude], 'claude')
     const current = screen.getByRole('option', { selected: true })
     expect(within(current).getByText('Account default')).toBeTruthy()
-    const opus = screen.getByText('Opus 5.5').closest('[role="option"]') as HTMLElement
+    const opus = screen.getByText('Opus 5.6').closest('[role="option"]') as HTMLElement
     // What it is for beside the name; the alias sent, on hover.
     expect(within(opus).getByText('Most capable')).toBeTruthy()
     expect(within(opus).getByTitle('opus')).toBeTruthy()
@@ -88,7 +88,7 @@ describe('the model picker', () => {
   it('picks the account and the model together', () => {
     const onPick = opened([claude, claude2], 'claude')
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Accounts' })).getByText('claude2'))
-    fireEvent.click(screen.getByText('Sonnet 5'))
+    fireEvent.click(screen.getByText('Sonnet 5.6'))
     expect(onPick).toHaveBeenCalledWith('p_claude2', 'sonnet')
   })
 

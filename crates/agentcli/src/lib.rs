@@ -282,6 +282,7 @@ pub mod history;
 mod history_tests;
 pub mod json_in_place;
 mod mcp_health;
+pub mod offering;
 pub mod outside;
 pub mod peers;
 pub mod person;

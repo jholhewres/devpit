@@ -190,6 +190,12 @@ pub struct OfferedModel {
     pub name: String,
     #[serde(default)]
     pub unavailable: Option<String>,
+    /// The model an alias runs on this account, when the CLI says.
+    #[serde(default)]
+    pub resolved: Option<String>,
+    /// The reasoning levels this model takes; empty when the CLI did not say.
+    #[serde(default)]
+    pub efforts: Vec<String>,
 }
 
 /// A command of the person's own — a shell function such as `claude2` —

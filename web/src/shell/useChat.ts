@@ -11,6 +11,7 @@ import { PAGE } from './useOlder'
 import { KEPT_BYTES } from './pasting'
 import type { Extras } from './queueing'
 import { keepFiles, keptFiles } from './useDraft'
+import { effortFor } from './modelPick'
 import { withSkills } from './pills'
 import { offers, onProfilesChanged } from './profiles'
 import { onChatWoke, onPermissionAsked, onPermissionSettled } from './window'
@@ -426,7 +427,7 @@ export function useChat(conversationId: string): Chat {
         cwd: project.rootPath,
         budgetUsd: null,
         permission,
-        effort,
+        effort: effortFor(profiles.find((one) => one.id === profileId), model, effort),
       }
       const now = opened.current
       /* A turn woken while this one waits is saved before it: read from here. */
@@ -492,7 +493,7 @@ export function useChat(conversationId: string): Chat {
           }
         })
     },
-    [project, conversationId, profileId, model, permission, effort, files, skills, rejoined, clearExtras, over, messages, setMessages],
+    [project, conversationId, profiles, profileId, model, permission, effort, files, skills, rejoined, clearExtras, over, messages, setMessages],
   )
 
   /* A dropped file is resolved against the project root before it is shown:

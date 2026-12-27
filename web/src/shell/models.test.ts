@@ -14,10 +14,10 @@ describe('what a model is called on screen', () => {
   })
 
   it('names an alias by the version it runs', () => {
-    expect(modelName('opus')).toBe('Opus 5.5')
-    expect(modelName('sonnet')).toBe('Sonnet 5')
-    expect(modelName('haiku')).toBe('Haiku 4.5')
-    expect(modelName('fable')).toBe('Fable 5.1')
+    expect(modelName('opus')).toBe('Opus 5.6')
+    expect(modelName('sonnet')).toBe('Sonnet 5.6')
+    expect(modelName('haiku')).toBe('Haiku 5.5')
+    expect(modelName('fable')).toBe('Fable 5.2')
   })
 
   it('reads a dated id as family and version', () => {
@@ -27,7 +27,7 @@ describe('what a model is called on screen', () => {
   })
 
   it('says when the context window is the wide one', () => {
-    expect(modelName('opus[1m]')).toBe('Opus 5.5 · 1M')
+    expect(modelName('opus[1m]')).toBe('Opus 5.6 · 1M')
     expect(modelName('glm-5.3[1m]')).toBe('glm-5.3 · 1M')
   })
 
@@ -39,7 +39,7 @@ describe('what a model is called on screen', () => {
   it('names an alias a profile moved by where it went', () => {
     expect(modelName('opus', glm)).toBe('glm-5.3')
     expect(modelName('default', glm)).toBe('glm-5.3 · 1M')
-    expect(modelName('sonnet', glm)).toBe('Sonnet 5')
+    expect(modelName('sonnet', glm)).toBe('Sonnet 5.6')
     expect(movedTo('haiku', glm)).toBeNull()
   })
 
