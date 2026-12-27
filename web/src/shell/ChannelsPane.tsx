@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ChannelRules, Channels } from '../gen/bindings'
 import { clock, ESCALATE_CHOICES, escalated, EVENTS, flipped, minutes, offsetNow } from './channelRules'
 import { ask, commands } from './live'
-import { PlusLink } from './PlusLink'
 import { HubSetup } from './HubSetup'
 import { TelegramSetup } from './TelegramSetup'
 import { t } from '../i18n'
@@ -31,9 +30,6 @@ export function ChannelsPane(): React.JSX.Element {
       <h1 className="prefs__h">{t('workspace.channels.title')}</h1>
       <TelegramSetup onLinked={load} />
       <HubSetup onChanged={load} />
-      <p className="acc__note">
-        <PlusLink from="app-channels" said={t('workspace.channels.plus')} />
-      </p>
 
       {rules && connected.length > 0 && (
         <>

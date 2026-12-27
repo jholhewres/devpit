@@ -149,11 +149,11 @@ describe('the viewer through the relay', () => {
     expect(sockets).toHaveLength(1)
   })
 
-  it('says devpit Plus is needed, and does not ask again', () => {
+  it('says an older devpit.app refused the account, naming no plan, and does not ask again', () => {
     vi.useFakeTimers()
     const { sockets, states } = setUp()
-    sockets[0]!.shut(CLOSED.needsPlus)
-    expect(states.at(-1)).toEqual([false, expect.stringMatching(/devpit Plus/), CLOSED.needsPlus])
+    sockets[0]!.shut(CLOSED.notAllowed)
+    expect(states.at(-1)).toEqual([false, expect.stringMatching(/did not let this account/), CLOSED.notAllowed])
     vi.advanceTimersByTime(60_000)
     expect(sockets).toHaveLength(1)
   })

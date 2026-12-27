@@ -537,20 +537,14 @@ SQLite board stays on its machine.
   every machine settles on the same values in any order. A project is the
   same project on two machines when it clones the same repository.
 
-## devpit Plus
+## The desktop app is free
 
-Plus pays for what devpit.app carries for the person away from the machine:
-the relay (the Remote, and MCP from another machine), sync, notices
-through the hub and devpit's Telegram bot. Nothing that runs on this machine is ever part of it.
+Every feature of this app is there for every account, what devpit.app carries
+included: the relay (the Remote, and MCP from another machine), sync, notices
+through the hub and Telegram. No plan is asked about, kept or drawn. The
+ceilings of size and number are technical, and the same for everyone.
 
-- **Checked offline.** devpit.app signs an entitlement (ed25519);
-  `plus.refresh` fetches it with the account's token and keeps it, and
-  `plus.status` checks it against a public key built in. It holds until three
-  days after the paid period, and past that only what needs devpit.app stops.
-- **Off until billing is.** With no key built in (`PUBLIC_KEY` in
-  `plus.rs`), Plus is neither checked nor drawn, and devpit.app gates
-  nothing until its own billing is switched on. Then an account without Plus
-  is refused with `needs_plus` — a 402, or close code 4402 on the relay — and
-  the Remote's viewer, the remote MCP client and the machine's relay
-  connection say so in words rather than as a status; the viewer stops
-  asking until the person acts.
+An older devpit.app may still refuse an account, with a 402 or close code 4402
+on the relay. What the person asked for says so in words that name no plan,
+and the viewer stops asking until they act; a notice that was refused is only
+logged.

@@ -86,7 +86,7 @@ env values hold tokens; "project memory" does not exist yet as a feature.
 - `origin_hash` normalisation must be fixed (userinfo, ports) and recomputed
   when a remote changes, because it becomes the only project identity that
   crosses machines.
-- `artifacts/` files up to 5 MB sync, behind devpit Plus; larger ones and
+- `artifacts/` files up to 5 MB sync, for every account; larger ones and
   folders marked *keep local* stay on their machine.
 - Work in progress on machine A cannot be resumed as the same agent session
   on machine B; it is continued from its handoff. That is a product promise

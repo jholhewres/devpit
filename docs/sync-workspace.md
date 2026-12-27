@@ -158,7 +158,7 @@ sequenceDiagram
   a merge.
 - **Snapshots** — every manifest version is the whole tree at one moment.
   Kept versions are the folder's history: restore one file or the whole
-  folder as it was. Retention is 30 days, 12 months with Plus. An object is
+  folder as it was. Retention is 30 days. An object is
   collected only when no kept manifest reaches it.
 - **Conflicts** — when a machine finds the merged winner was written from a
   `base` that is not the version it holds, both changed the file apart:
@@ -204,7 +204,7 @@ stateDiagram-v2
 | `context/sessions.md` | yes, as a journal | appended on both machines |
 | `context/now.md` | **no** | regenerated every turn from this machine's state |
 | `decisions/`, `docs/` | yes | |
-| `artifacts/` | files up to 5 MB, with Plus; a folder holding a `.devpit-local` marker stays local | 189 of 221 MB today |
+| `artifacts/` | files up to 5 MB; a folder holding a `.devpit-local` marker stays local | 189 of 221 MB today |
 | `.git/`, `.playwright-mcp/`, `.gitignore` | no | tool state |
 
 Absolute paths inside notes (`/home/jhol/...`) are left as written: they are
@@ -244,7 +244,7 @@ fragile and is not planned (decision 5).
 
 - The vault (`.env`, values) and every token file under devpit's home
   (`account-token`, `hook-auth`, `decisions-key`, `transcribe-key`,
-  `telegram*.json`, `remote-*.json`, `plus-entitlement`, `sync-key.json`).
+  `telegram*.json`, `remote-*.json`, `sync-key.json`).
 - Profile env values outside the allowlist.
 - Absolute paths: `root_path`, worktrees, `card.worktree_path`, attachment
   paths, `run.cwd`, the `orchestrator.settings:<path>` key itself.
@@ -310,7 +310,7 @@ sequenceDiagram
 | Keys | `v1/<account id>/o/<object name>`; devpit.app only ever signs keys under the caller's own account |
 | devpit.app's access | IAM user `devpit-app-sync-objects`: get, put, delete and list under `v1/` only. Its access key is made at deploy time and lives in the server's `.env` (`SYNC_OBJECTS_BUCKET`, `SYNC_OBJECTS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) |
 | Immutability | a presigned PUT signs the length, the SHA-256 of the sealed bytes and `If-None-Match: *`: S3 refuses a body that differs and any write over an existing object |
-| Quota | a `sync_objects` table in Postgres (account, name, size, reserved/landed, since when unnamed). A reservation counts at the most it was signed for and never shrinks; landed, at the size S3 reports. One not landed in an hour is asked about once more (HEAD): counted if S3 holds it, dropped if not. A reservation whose URL may still write is never forgotten, so nothing lands uncounted. 512 MiB in 20,000 files free, 10 GiB in 200,000 with Plus; at most 512 trees and 400,000 names in their live sets. `artifacts` asks for Plus, but the kind is the machine's word: the room is what binds |
+| Quota | a `sync_objects` table in Postgres (account, name, size, reserved/landed, since when unnamed). A reservation counts at the most it was signed for and never shrinks; landed, at the size S3 reports. One not landed in an hour is asked about once more (HEAD): counted if S3 holds it, dropped if not. A reservation whose URL may still write is never forgotten, so nothing lands uncounted. 10 GiB in 200,000 files, the same for every account; at most 512 trees and 400,000 names in their live sets. The kind is the machine's word: the room is what binds |
 | Collection | a machine reports each tree's live set (every object any kept snapshot reaches) with `POST /v1/sync/objects/keep`, under an opaque tree id; an empty set forgets the tree. A row no tree's current set names for 7 days is deleted from the bucket, then here, under the account's lock — a tree whose machines are away keeps its set, so a week off does not collect another machine's files. `DELETE /v1/sync` forgets every tree and marks every object for collection: it deletes up to 10,000 itself, the next keeps take the rest, 500 each; every object holds room until collection has deleted it |
 | Tests | the store is a trait in devpit-app; tests use an in-memory one that serves its own signed URLs on a local port, so CI never reaches AWS |
 
@@ -323,8 +323,7 @@ it, and a folder of thousands of files does not meet the 1 MiB record cap.
 
 **Limits.** Records keep 1 MiB a blob and 16 MiB an account. A file over 5 MB
 stays local with a notice; a machine checks the caps before a byte leaves it.
-Free accounts sync notes (a few hundred MB, decision 2); `artifacts/` and a
-larger quota come with Plus.
+Every account syncs notes and `artifacts/` within the same quota (decision 2).
 
 **Cost**, for scale: storage is about $0.023 per GB-month, a thousand PUTs
 $0.005, a thousand GETs $0.0004, and data out $0.09 per GB. A person with
@@ -351,7 +350,7 @@ LiveSync (CouchDB), cover the same ground.
 | Other files | last modified wins (silently) | both copies, and a notice |
 | Instructions | merged like any note | never merged: both copies |
 | Many files at once | each file on its own; a rename is a delete and a create | one pointer move per round: a whole-tree snapshot |
-| History | per file, 1 month (12 with Plus) | per file and whole folder, 30 days (12 months with Plus) |
+| History | per file, 1 month (12 with Plus) | per file and whole folder, 30 days |
 | Push | WebSocket; changes arrive in seconds | a round on a local change (debounced) and every 3 minutes; a push through the relay later |
 | Key or region change | re-upload and lose history | the key is the account's, not a password; a provider change is a copy behind the same routes |
 | Where | DigitalOcean, region chosen by the person | the company's S3, one region |
@@ -369,7 +368,7 @@ Taken on 2026-10-28, each the recommendation of the proposal.
 | # | question | decision |
 |---|---|---|
 | 1 | `artifacts/` | files up to 5 MB sync; a folder with a `.devpit-local` marker stays local |
-| 2 | quota | notes free; `artifacts/` and a larger quota with Plus |
+| 2 | quota | notes and `artifacts/` free, one quota for every account (revised 2026-12-27; `artifacts/` was to be paid) |
 | 3 | projects without a git origin | local, with a manual *this is the same as* link on the second machine |
 | 4 | project memory | sync what exists (orchestrator notes, Claude auto-memory); the feature later |
 | 5 | carrying a live session | no: work continues from the handoff |
@@ -399,7 +398,7 @@ Security notes from the design's review, for the cards that build it:
 3. The `profiles` namespace with the env allowlist, *needs values here*, and
    the base URL confirmation.
 4. devpit-app: the S3 object store (put, landed, get, keep), the quota table,
-   Plus for `artifacts/`, the in-memory store for tests, the deploy step for
+   the in-memory store for tests, the deploy step for
    the IAM key. **Built** (devpit-app `crates/api/src/objects/`,
    `routes/objects.rs`, migration `0013_sync_objects`).
 5. The file tree engine in `crates/sync`: index, manifests as objects and the

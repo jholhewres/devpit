@@ -5,7 +5,6 @@ import { t } from '../i18n'
 import { useLocale } from '../i18n/LocaleRoot'
 import { ask, commands } from './live'
 import { inOrder } from './inOrder'
-import { PlusLine } from './PlusLine'
 import { PrefsSide } from './PrefsSide'
 import { GeneralPanes } from './GeneralSettings'
 import { KeyboardSettings } from './KeyboardSettings'
@@ -104,7 +103,6 @@ export function Settings({
             <div className="acc__sub">{t('settings.account.sync')}</div>
             <SyncSettings />
             <p className="acc__note">{t('settings.account.stays')}</p>
-            <PlusLine />
 
             <div className="acc__sub">{t('settings.account.leaving')}</div>
             <div className="acc__row">

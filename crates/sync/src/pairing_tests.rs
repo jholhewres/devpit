@@ -99,3 +99,12 @@ fn an_offer_is_carried_as_text_and_read_back_whole() {
     assert!(Offer::parse("https://devpit.app/remote#relay=x").is_err());
     assert!(!format!("{offer:?}").contains(&hex(&offer.secret)));
 }
+
+#[test]
+fn an_older_servers_refusal_is_said_in_words_and_not_as_a_code() {
+    let told = unreached(&devpit_remote::LinkError::Closed(4402), "studio");
+    assert_eq!(
+        told,
+        "devpit.app did not let this account reach studio through it"
+    );
+}
