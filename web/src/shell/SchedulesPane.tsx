@@ -63,7 +63,7 @@ export function SchedulesPane(): React.JSX.Element {
           <button className="btn btn--sm" onClick={() => setMaking(making === 'reminder' ? null : 'reminder')} aria-pressed={making === 'reminder'}>{t('workspace.schedules.newReminder')}</button>
           <button className="btn btn--sm" onClick={() => setMaking(making === 'routine' ? null : 'routine')} aria-pressed={making === 'routine'}>{t('workspace.schedules.newRoutine')}</button>
         </div>
-        {making === 'routine' && <RoutineForm name={project?.name ?? ''} onSave={(routine) => (act.routine(null, routine), setMaking(null))} onCancel={() => setMaking(null)} />}
+        {making === 'routine' && <RoutineForm name={project?.name ?? ''} onSave={(routine) => void ask(() => commands.scheduleRoutineSave(hereId, null, routine)).then((said) => (took(said), said.data && setMaking(null)))} onCancel={() => setMaking(null)} />}
         {making === 'reminder' && (
           <ReminderForm
             places={places.map((one) => [one.id, one.name])}

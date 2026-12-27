@@ -44,6 +44,10 @@ pub struct Head {
     /// How full the context was when the last turn ended.
     #[serde(default)]
     pub context: Option<devpit_rpc::Context>,
+    /// The routine that opened it, by id: every turn in it is held to a
+    /// routine's tools, since the session may hold what strangers wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine: Option<String>,
 }
 
 /// Where each turn sits in the CLI's own transcript, and a fork still to run.

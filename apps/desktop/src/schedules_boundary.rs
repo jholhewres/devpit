@@ -158,7 +158,15 @@ pub(crate) fn routine_paused(
     pause: bool,
     now: i64,
 ) -> Result<(), RpcError> {
-    rework(store, folder, |all| paused(all, id, pause, now)).map(|_| ())
+    rework_kept(store, folder, |all, runs, _history| {
+        paused(all, id, pause, now)?;
+        // Resumed, it has its three tries again.
+        if let Some(run) = runs.of.get_mut(id).filter(|_| !pause) {
+            run.failures = 0;
+        }
+        Ok(())
+    })
+    .map(|_| ())
 }
 
 /// A routine gone: the one path every deletion takes. The run it held

@@ -22,5 +22,7 @@ describe('onAccount', () => {
     expect(lastSpoken(onAccount(threads, 'codex'))?.id).toBe('new')
     expect(lastSpoken(onAccount(threads, 'claude'))?.id).toBe('old')
     expect(lastSpoken(onAccount(threads, 'opencode'))).toBeUndefined()
+    const routine = { id: 'r', lastAt: 99, routine: 'routine_01' } as Thread
+    expect(lastSpoken([...threads, routine])?.id).not.toBe('r')
   })
 })

@@ -37,7 +37,7 @@ export function FilePane({ tab }: { tab: Tab }): React.JSX.Element {
   /* The full path the reading found it at, when that is outside the project:
      a relative tab can be answered by a linked project's artifact. */
   const shownAt = edit.file?.path ?? path
-  const outside = shownAt?.startsWith('/') ? shownAt : undefined
+  const outside = shownAt && /^([\\/]|[A-Za-z]:[\\/])/.test(shownAt) ? shownAt : undefined
 
   /* The strip draws the cross and this pane holds the edit, so the answer to
      "would closing lose anything" has to travel between them. Cleared on the

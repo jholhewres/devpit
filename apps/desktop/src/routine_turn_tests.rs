@@ -297,3 +297,30 @@ fn a_routine_turn_does_not_reuse_an_unrestricted_resident_process() {
         "a person's turn still reuses a person's process"
     );
 }
+
+/// A routine's conversation holds what strangers wrote in pull requests:
+/// whoever speaks in it next is held to the routine's tools too.
+#[test]
+fn a_routines_conversation_stays_held_whoever_speaks_in_it_next() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("c.json");
+    let mut opening = crate::chat_turn::opening(None, "claude", None, None, None, None, 1.0);
+    let first = origin(None, routine().as_ref());
+    assert!(opened(&file, &mut opening, first.as_ref()).expect("kept"));
+
+    let head = devpit_agentcli::head::read_head(&file).expect("head");
+    assert_eq!(head.routine.as_deref(), Some("routine_01"));
+    let next = origin(Some(&head), None);
+    let env = with_origin(Vec::new(), next.as_ref());
+    assert!(!crate::routine_tools::for_origin(&env).is_empty());
+    let mut again = crate::chat_turn::opening(Some(&head), "claude", None, None, None, None, 2.0);
+    assert!(opened(&file, &mut again, next.as_ref()).expect("kept"));
+    assert_eq!(again.routine.as_deref(), Some("routine_01"));
+
+    // A chat of the person's is theirs, and a routine's that cannot be
+    // marked does not run.
+    let mut own = crate::chat_turn::opening(None, "claude", None, None, None, None, 1.0);
+    assert!(!opened(&dir.path().join("own.json"), &mut own, None).expect("kept"));
+    let nowhere = Path::new("/dev/null/c.json");
+    assert!(opened(nowhere, &mut opening, first.as_ref()).is_err());
+}

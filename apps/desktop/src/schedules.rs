@@ -251,6 +251,10 @@ pub async fn schedule_routine_save(
     crate::off_main::blocking(move || {
         let (store, here, projects) = opened(&project_id)?;
         let folder = Path::new(&here.root_path);
+        if matches!(routine, Routine::Prompt { .. }) {
+            crate::session_bus::routine_handoff::runs_routines(here.orchestrator.as_deref())
+                .map_err(|why| RpcError::new(ErrorCode::Invalid, why))?;
+        }
         crate::schedules_boundary::routine_saved(&store, folder, id.as_deref(), routine, now())?;
         told(&app, &project_id);
         Ok(listed(&store, &here, &projects, now()))

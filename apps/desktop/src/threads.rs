@@ -44,7 +44,7 @@ fn listed(project_id: String, archived: bool) -> Result<Conversations, RpcError>
             cost_usd: one.cost_usd,
             last_at: one.last_at,
             cwd: one.cwd,
-            routine: None,
+            routine: one.routine,
             marks: one.marks,
         })
         .collect(),

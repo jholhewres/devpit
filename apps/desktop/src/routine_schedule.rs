@@ -187,7 +187,10 @@ pub(crate) fn retimed(kept: &mut Kept, zone: &str, offset: i32, now: i64) -> boo
             ..
         } => false,
     };
-    if moved {
+    // A prompt already due keeps its time: it still has to run.
+    let due =
+        matches!(kept.routine, Routine::Prompt { .. }) && kept.next_at.is_some_and(|at| at <= now);
+    if moved && !due {
         kept.next_at = Some(next_run(&kept.routine, now));
     }
     moved

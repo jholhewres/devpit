@@ -61,6 +61,7 @@ pub(crate) fn open_card_chat(
         rewind: Default::default(),
         cwd: Some(cwd.display().to_string()),
         context: None,
+        routine: None,
     };
     write_listed(sessions, conversation_id, &head)
         .map_err(|err| RpcError::internal(err.to_string()))?;

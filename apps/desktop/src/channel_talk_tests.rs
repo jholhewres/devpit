@@ -539,5 +539,12 @@ fn devpits_turns_go_to_the_conversation_on_the_account_spoken_as_now() {
         super::latest_on(newest_first.clone(), Some("claude")).as_deref(),
         Some("c3")
     );
-    assert_eq!(super::latest_on(newest_first, Some("opencode")), None);
+    assert_eq!(
+        super::latest_on(newest_first.clone(), Some("opencode")),
+        None
+    );
+    // A routine's is never the orchestrator's chat, however new.
+    let mut routines = newest_first;
+    routines[0].routine = Some("routine_01".to_owned());
+    assert_eq!(super::latest_on(routines, None).as_deref(), Some("c2"));
 }

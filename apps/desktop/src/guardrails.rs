@@ -71,10 +71,11 @@ pub(crate) fn set(settings: &mut Value, guardrail: Guardrail, mode: GuardrailMod
 }
 
 /// Whether the orchestrator's chat runs in Full access: its newest
-/// conversation in `sessions`, the one speaking now.
+/// conversation in `sessions`, the one speaking now — never a routine's.
 pub(crate) fn full_access(sessions: &Path) -> bool {
     devpit_agentcli::history::conversations(sessions)
-        .first()
+        .iter()
+        .find(|one| one.routine.is_none())
         .and_then(|newest| read_head(&head_path(sessions, &newest.id)))
         .and_then(|head| head.permission)
         .as_deref()

@@ -199,6 +199,7 @@ fn a_compaction_settles_the_head_on_the_session_it_ended_in() {
         rewind: Default::default(),
         cwd: None,
         context: None,
+        routine: None,
     };
     devpit_agentcli::head::write_head(&head, &opening).expect("head");
 

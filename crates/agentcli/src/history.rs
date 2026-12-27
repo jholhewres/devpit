@@ -20,6 +20,8 @@ pub struct Summary {
     /// Unix seconds, from the file's own mtime — when it was last spoken in.
     pub last_at: f64,
     pub cwd: Option<String>,
+    /// The routine that opened it, when one did.
+    pub routine: Option<String>,
     pub marks: devpit_rpc::ConversationMarks,
 }
 
@@ -116,6 +118,7 @@ pub fn conversations(dir: &Path) -> Vec<Summary> {
                 rewind: Default::default(),
                 cwd: None,
                 context: None,
+                routine: None,
             });
             let marks = read_marks(&marks_path(dir, &id));
             Some(Summary {
@@ -136,6 +139,7 @@ pub fn conversations(dir: &Path) -> Vec<Summary> {
                 model: head.model,
                 cost_usd: head.cost_usd,
                 cwd: head.cwd,
+                routine: head.routine,
                 marks,
                 id,
             })

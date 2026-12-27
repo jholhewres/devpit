@@ -47,6 +47,7 @@ pub(crate) fn opening(
         rewind: head.map(|head| head.rewind.clone()).unwrap_or_default(),
         cwd: head.and_then(|head| head.cwd.clone()),
         context: head.and_then(|head| head.context),
+        routine: head.and_then(|head| head.routine.clone()),
     }
 }
 

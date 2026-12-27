@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use devpit_agentcli::head::{head_path, write_head};
+use devpit_agentcli::head::{head_path, read_head, write_head};
 use devpit_rpc::{Guardrail, GuardrailMode};
 use serde_json::json;
 
@@ -140,6 +140,13 @@ fn the_chat_is_in_full_access_only_when_its_newest_conversation_is() {
         .and_then(|file| file.set_modified(later))
         .expect("touch");
     assert!(!full_access(dir.path()));
+
+    // A routine's conversation is not the chat, whatever its permission.
+    let head = head_path(dir.path(), "conv_2");
+    let mut routine = read_head(&head).expect("head");
+    routine.routine = Some("routine_01".to_owned());
+    write_head(&head, &routine).expect("written");
+    assert!(full_access(dir.path()));
 }
 
 /// Follow chat permission, Always ask and Never ask decide the same on every

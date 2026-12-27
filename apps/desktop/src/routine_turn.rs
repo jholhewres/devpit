@@ -10,7 +10,8 @@
 //! live together here.
 
 use devpit_agentapi::origin::{ORIGIN_ENV, ROUTINE};
-use devpit_rpc::TurnFrom;
+use devpit_agentcli::head::Head;
+use devpit_rpc::{RpcError, TurnFrom};
 
 /// `prompt` as a routine's message: marked as devpit's, above the prompt,
 /// because the whole of it is devpit's word — the person wrote the prompt
@@ -25,6 +26,37 @@ pub(crate) fn marked(from: Option<&TurnFrom>, prompt: &str) -> String {
             format!("{mark}\n\n{prompt}")
         }
         _ => prompt.to_owned(),
+    }
+}
+
+/// What a turn in a conversation opened as `head` says is held to: a
+/// routine's conversation stays one whoever speaks in it next — the person,
+/// a channel, devpit — because its session holds what the routine read, and
+/// a pull request's text must never reach a turn with every tool.
+pub(crate) fn origin(head: Option<&Head>, from: Option<&TurnFrom>) -> Option<TurnFrom> {
+    match (head.and_then(|head| head.routine.clone()), from) {
+        (Some(id), _) => Some(TurnFrom::Routine { id }),
+        (None, from) => from.cloned(),
+    }
+}
+
+/// `opening`, kept as a routine's when `origin` is one, written to `file`. A
+/// routine's turn is refused when that cannot be kept: unmarked, the next
+/// turn there would run with every tool.
+pub(crate) fn opened(
+    file: &std::path::Path,
+    opening: &mut Head,
+    origin: Option<&TurnFrom>,
+) -> Result<bool, RpcError> {
+    let routine = match origin {
+        Some(TurnFrom::Routine { id }) => Some(id.clone()),
+        _ => None,
+    };
+    let held = routine.is_some();
+    opening.routine = routine;
+    match devpit_agentcli::head::write_head(file, opening) {
+        Err(err) if held => Err(RpcError::internal(err.to_string())),
+        _ => Ok(held),
     }
 }
 
