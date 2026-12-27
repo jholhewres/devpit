@@ -260,6 +260,7 @@ fn a_live_session_no_hook_spoke_for_is_brought_in() {
         ],
         &colors,
         &open(&["leaf_1"]),
+        |_| false,
     );
     assert_eq!(sessions["s1"].state, Doing::Open);
     assert_eq!(sessions["s2"].state, Doing::Working);
@@ -268,7 +269,13 @@ fn a_live_session_no_hook_spoke_for_is_brought_in() {
 
     let mut elsewhere = listed(Some("s4"), "busy", true);
     elsewhere.project_id = None;
-    seed_into(&mut sessions, vec![elsewhere], &colors, &open(&["leaf_1"]));
+    seed_into(
+        &mut sessions,
+        vec![elsewhere],
+        &colors,
+        &open(&["leaf_1"]),
+        |_| false,
+    );
     assert!(
         !sessions.contains_key("s4"),
         "a project this devpit does not know"
@@ -285,8 +292,32 @@ fn what_a_hook_said_is_not_overwritten_by_the_listing() {
         vec![listed(Some("s1"), "idle", true)],
         &HashMap::new(),
         &open(&["leaf_1"]),
+        |_| false,
     );
     assert_eq!(sessions["s1"].state, Doing::Waiting);
+}
+
+#[test]
+fn a_question_answered_in_a_pane_without_hooks_stops_waiting() {
+    let mut sessions = Sessions::new();
+    let mut bring = |waiting: bool| {
+        let mut one = listed(Some("s1"), "idle", true);
+        one.waiting = waiting.then(|| devpit_rpc::PendingPrompt {
+            question: "Pick a slice?".to_owned(),
+            options: Vec::new(),
+            cursor: 0,
+        });
+        seed_into(
+            &mut sessions,
+            vec![one],
+            &HashMap::new(),
+            &open(&["leaf_1"]),
+            |_| true,
+        );
+        sessions["s1"].state
+    };
+    assert_eq!(bring(true), Doing::Waiting);
+    assert_eq!(bring(false), Doing::Open);
 }
 
 fn open(panes: &[&str]) -> HashSet<String> {
@@ -304,6 +335,7 @@ fn a_session_in_a_terminal_not_open_here_is_not_brought_in() {
         vec![listed(Some("s1"), "idle", true)],
         &HashMap::new(),
         &open(&["leaf_other"]),
+        |_| false,
     );
     assert!(sessions.is_empty());
 }

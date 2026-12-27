@@ -10,6 +10,7 @@ fn row(session: &str, pane: &str, leaf: &str) -> Snapped {
             tty: "/dev/pts/1".to_owned(),
             profile: String::new(),
         },
+        activity: None,
     }
 }
 

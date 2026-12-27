@@ -1,5 +1,6 @@
 //! What each pane's agent last said through its hooks, so the live sessions
-//! read a pane's screen only when its agent says it waits on a person.
+//! read a pane's screen only when its agent says it waits on a person — or, for
+//! an agent that says nothing, when the pane wrote something new.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -11,12 +12,22 @@ use crate::card_activity::Doing;
 /// Its next question is announced by nothing, so it has to be looked for.
 pub(crate) const LOOK_AGAIN: Duration = Duration::from_secs(6);
 
+/// The last read of a pane no hook spoke for.
+struct Look {
+    at: Instant,
+    prompt: bool,
+    /// The pane's last output the read is sure to have seen, in seconds since
+    /// the epoch. `None` when it wrote in the second it was read, or when its
+    /// terminal keeps no such time.
+    seen: Option<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct PaneStates {
     heard: HashMap<String, Doing>,
     /// Panes no hook spoke for, alive from before the app or an agent with
-    /// none: when they were last read, and whether that showed a prompt.
-    looked: HashMap<String, (Instant, bool)>,
+    /// none.
+    looked: HashMap<String, Look>,
 }
 
 impl PaneStates {
@@ -24,10 +35,20 @@ impl PaneStates {
         self.heard.insert(leaf.to_owned(), doing);
     }
 
-    /// What a read of a pane no hook spoke for showed.
-    pub(crate) fn read(&mut self, leaf: &str, prompt: bool, at: Instant) {
+    /// What a read of a pane no hook spoke for showed. `activity` is its last
+    /// output as listed before the read, `clock` the second the read began in.
+    pub(crate) fn read(
+        &mut self,
+        leaf: &str,
+        prompt: bool,
+        at: Instant,
+        activity: Option<u64>,
+        clock: u64,
+    ) {
         if !self.heard.contains_key(leaf) {
-            self.looked.insert(leaf.to_owned(), (at, prompt));
+            let seen = activity.filter(|wrote| *wrote < clock);
+            let look = Look { at, prompt, seen };
+            self.looked.insert(leaf.to_owned(), look);
         }
     }
 
@@ -37,14 +58,15 @@ impl PaneStates {
     }
 
     /// Whether the screen is worth reading: the agent said it waits, or it has
-    /// said nothing and was never read, was last seen on a prompt, or was read
-    /// [`LOOK_AGAIN`] ago.
-    pub(crate) fn should_look(&self, leaf: &str, now: Instant) -> bool {
+    /// said nothing and was never read, was last seen on a prompt, or has
+    /// written something since a read [`LOOK_AGAIN`] ago or more.
+    pub(crate) fn should_look(&self, leaf: &str, now: Instant, activity: Option<u64>) -> bool {
         match self.heard.get(leaf) {
             Some(Doing::Waiting) => true,
             Some(_) => false,
-            None => self.looked.get(leaf).is_none_or(|(at, prompt)| {
-                *prompt || now.saturating_duration_since(*at) >= LOOK_AGAIN
+            None => self.looked.get(leaf).is_none_or(|look| {
+                let quiet = look.seen.is_some() && look.seen == activity;
+                look.prompt || (!quiet && now.saturating_duration_since(look.at) >= LOOK_AGAIN)
             }),
         }
     }
@@ -61,9 +83,9 @@ pub(crate) fn heard(leaf: &str, doing: Doing) {
     }
 }
 
-pub(crate) fn read(leaf: &str, prompt: bool) {
+pub(crate) fn read(leaf: &str, prompt: bool, activity: Option<u64>, clock: u64) {
     if let Ok(mut states) = states().lock() {
-        states.read(leaf, prompt, Instant::now());
+        states.read(leaf, prompt, Instant::now(), activity, clock);
     }
 }
 
@@ -71,10 +93,10 @@ pub(crate) fn heard_of(leaf: &str) -> Option<Doing> {
     states().lock().ok()?.heard_of(leaf)
 }
 
-pub(crate) fn should_look(leaf: &str) -> bool {
+pub(crate) fn should_look(leaf: &str, activity: Option<u64>) -> bool {
     states()
         .lock()
-        .is_ok_and(|states| states.should_look(leaf, Instant::now()))
+        .is_ok_and(|states| states.should_look(leaf, Instant::now(), activity))
 }
 
 #[cfg(test)]

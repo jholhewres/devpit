@@ -215,7 +215,7 @@ fn the_format_asks_tmux_for_the_option() {
 #[test]
 fn one_listing_says_session_pane_window_terminal_program_and_profile() {
     let rows = crate::shell::parse_snapshot(
-        "devpit_p1\t%3\tleaf_a\t/dev/pts/8\tWeb Content\t01JGLM\ndevpit_p1\t%4\tleaf_b\t/dev/pts/9\tzsh\t\n",
+        "devpit_p1\t%3\tleaf_a\t/dev/pts/8\tWeb Content\t01JGLM\t1798411182\ndevpit_p1\t%4\tleaf_b\t/dev/pts/9\tzsh\t\n",
     );
     assert_eq!(rows.len(), 2);
     assert_eq!(
@@ -233,6 +233,10 @@ fn one_listing_says_session_pane_window_terminal_program_and_profile() {
             rows[1].running.profile.as_str()
         ),
         ("leaf_b", "")
+    );
+    assert_eq!(
+        (rows[0].activity, rows[1].activity),
+        (Some(1_798_411_182), None)
     );
 }
 
@@ -265,6 +269,7 @@ fn one_spawn_lists_every_pane_of_every_session() {
     assert!(seen.contains(&("devpit_one", "leaf_x")), "{seen:?}");
     assert!(seen.contains(&("devpit_two", "leaf_y")), "{seen:?}");
     assert!(rows.iter().all(|row| row.pane_id.starts_with('%')));
+    assert!(rows.iter().all(|row| row.activity.is_some()), "{rows:?}");
 }
 
 /// A window is started with the variables it was given, one `-e` each, and
