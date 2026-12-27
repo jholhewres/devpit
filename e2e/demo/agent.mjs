@@ -53,7 +53,8 @@ async function headless() {
     const prompt = Array.isArray(content) ? content.map((part) => part.text ?? '').join('') : String(content ?? '')
     await turn(prompt)
   }
-  process.exit(0)
+  // Only once stdout is out: what a full pipe still holds is lost by an exit.
+  process.stdout.write('', () => process.exit(0))
 }
 
 /** One turn: the frames the CLI would print for it, paced like a real one. */
@@ -140,7 +141,8 @@ async function orchestrating(prompt) {
           const project = world.projects?.[HANDED.project]
           const cardId = world.cards?.[HANDED.title]
           if (!project || !cardId) return 'started checkout-flake'
-          const answer = await ask('start', { project, cardId, name: 'checkout-flake', prompt: 'Reproduce the flaky checkout test, find the cause and fix it.' })
+          const answer = await ask('start', { project, cardId, name: 'checkout-flake', prompt: 'Reproduce the flaky checkout test, find the cause and fix it.', anyway: true })
+          note({ started: answer })
           return answer.ok ? 'started checkout-flake' : `could not start: ${answer.error}`
         },
       },
