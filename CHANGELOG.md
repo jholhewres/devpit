@@ -3,6 +3,24 @@
 What changed between releases, written for the people who use devpit. The
 release notes are taken from here when a version is tagged.
 
+## Unreleased
+
+### Account
+
+- **The desktop app is free, all of it.** Remote away from home, notices,
+  Telegram and sync come with every account, and no screen speaks of a paid
+  plan any more.
+
+### Sessions and the orchestrator
+
+- **A question asked in a silent terminal shows up.** A session that was open
+  from before devpit started, or whose agent does not report to devpit, was
+  looked at once; a question it asked later never reached the orchestrator.
+  It is looked at again whenever its terminal writes something, and an idle
+  one costs nothing.
+- **An answered question leaves the island** in those sessions too, where it
+  could stay waiting for good.
+
 ## 0.1.55 — 2026-12-27
 
 ### Models
