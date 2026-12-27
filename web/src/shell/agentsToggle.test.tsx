@@ -17,9 +17,17 @@ vi.mock('./live', () => ({
   },
 }))
 
+vi.mock('./PaneCorner', () => ({ PaneCorner: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+vi.mock('./OrchestratorChat', () => ({ SessionsChip: () => null }))
+vi.mock('./AssistantToggle', () => ({ AssistantToggle: () => null }))
+vi.mock('./RemoteToggle', () => ({ RemoteToggle: () => null }))
+vi.mock('./ChatCardChip', () => ({ ChatCardChip: () => null }))
+
 const { AgentsToggle } = await import('./AgentsToggle')
+const { ChatHead } = await import('./ChatHead')
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   cleanup()
   set.mockClear()
   kept = false
@@ -55,5 +63,19 @@ describe('Agents mode in the orchestrator chat', () => {
     render(<AgentsToggle projectId="orch" />)
     const toggle = screen.getByRole('button', { name: 'Modo Agentes' })
     expect(toggle.getAttribute('title')).toContain('Desligado')
+  })
+
+  /* It lists agents nothing can make yet: a release shows no such switch. */
+  it('is drawn in a development build and never in a release', () => {
+    const head = (
+      <ChatHead tabId="c1" title="Plan" onRename={vi.fn()} onExport={async () => null} card={null} context={null} session={null} cost={null} metered orchestrator="claude" projectId="orch" sending={false} supervised={false} activity="all" onActivity={vi.fn()} />
+    )
+    vi.stubEnv('DEV', true)
+    render(head)
+    expect(screen.queryByRole('button', { name: 'Agents mode' })).not.toBeNull()
+    cleanup()
+    vi.stubEnv('DEV', false)
+    render(head)
+    expect(screen.queryByRole('button', { name: 'Agents mode' })).toBeNull()
   })
 })
