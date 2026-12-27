@@ -68,7 +68,7 @@ describe('Agents mode in the orchestrator chat', () => {
   /* It lists agents nothing can make yet: a release shows no such switch. */
   it('is drawn in a development build and never in a release', () => {
     const head = (
-      <ChatHead tabId="c1" title="Plan" onRename={vi.fn()} onExport={async () => null} card={null} context={null} session={null} cost={null} metered orchestrator="claude" projectId="orch" sending={false} supervised={false} activity="all" onActivity={vi.fn()} />
+      <ChatHead tabId="c1" title="Plan" onRename={vi.fn()} onExport={async () => null} card={null} context={null} session={null} cost={0} metered orchestrator="claude" projectId="orch" sending={false} supervised={false} activity="all" onActivity={vi.fn()} />
     )
     vi.stubEnv('DEV', true)
     render(head)
