@@ -120,12 +120,14 @@ pub struct Snapped {
     /// tmux's own pane id, `%12`.
     pub pane_id: String,
     pub running: Running,
+    /// When its window last wrote anything, in seconds since the epoch.
+    pub activity: Option<u64>,
 }
 
 /// Every pane on the server in one spawn, tab-separated so no field can
 /// shift the others.
 pub(crate) const SNAPSHOT_FORMAT: &str =
-    "#{session_name}\t#{pane_id}\t#{window_name}\t#{pane_tty}\t#{pane_current_command}\t#{@devpit_profile}";
+    "#{session_name}\t#{pane_id}\t#{window_name}\t#{pane_tty}\t#{pane_current_command}\t#{@devpit_profile}\t#{window_activity}";
 
 /// Reads [`SNAPSHOT_FORMAT`].
 pub fn parse_snapshot(listed: &str) -> Vec<Snapped> {
@@ -139,6 +141,7 @@ pub fn parse_snapshot(listed: &str) -> Vec<Snapped> {
             let tty = parts.next()?.trim();
             let command = parts.next()?.trim();
             let profile = parts.next().unwrap_or_default().trim();
+            let activity = parts.next().and_then(|at| at.trim().parse().ok());
             if [session, pane_id, leaf_id, tty, command]
                 .iter()
                 .any(|part| part.is_empty())
@@ -154,6 +157,7 @@ pub fn parse_snapshot(listed: &str) -> Vec<Snapped> {
                     tty: tty.to_owned(),
                     profile: profile.to_owned(),
                 },
+                activity,
             })
         })
         .collect()

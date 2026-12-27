@@ -38,16 +38,20 @@ pub(crate) fn seed(
     panes: &HashSet<String>,
 ) {
     if let Ok(mut sessions) = registry().lock() {
-        seed_into(&mut sessions, live, colors, panes);
+        let silent = |pane: &str| crate::pane_said::heard_of(pane).is_none();
+        seed_into(&mut sessions, live, colors, panes, silent);
     }
 }
 
-/// [`seed`], into a given set: what a hook already said is never overwritten.
+/// [`seed`], into a given set: what a hook already said is never overwritten,
+/// and a pane still `silent` follows the listing, or a question answered in it
+/// would wait there for good.
 pub(crate) fn seed_into(
     sessions: &mut Sessions,
     live: Vec<devpit_rpc::LiveSession>,
     colors: &HashMap<String, Option<String>>,
     panes: &HashSet<String>,
+    silent: impl Fn(&str) -> bool,
 ) {
     for one in live {
         // In one of this devpit's terminals, open now: the CLI lists the
@@ -63,9 +67,6 @@ pub(crate) fn seed_into(
         if !panes.contains(&pane.pane_id) {
             continue;
         }
-        if sessions.contains_key(&session_id) {
-            continue;
-        }
         let state = if one.waiting.is_some() {
             Doing::Waiting
         } else if one.status == "busy" {
@@ -73,6 +74,12 @@ pub(crate) fn seed_into(
         } else {
             Doing::Open
         };
+        if let Some(there) = sessions.get_mut(&session_id) {
+            if silent(&pane.pane_id) {
+                there.state = state;
+            }
+            continue;
+        }
         sessions.insert(
             session_id.clone(),
             IslandSession {

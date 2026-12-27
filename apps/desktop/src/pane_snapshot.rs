@@ -150,6 +150,17 @@ pub(crate) fn windows(rows: &[Snapped]) -> HashMap<String, String> {
         .collect()
 }
 
+/// When a pane last wrote anything, in seconds since the epoch. Not on
+/// Windows: psmux answers when its session was made, which never moves.
+pub(crate) fn activity_of(rows: &[Snapped], leaf: &str) -> Option<u64> {
+    if cfg!(windows) {
+        return None;
+    }
+    rows.iter()
+        .find(|row| row.running.leaf_id == leaf)?
+        .activity
+}
+
 /// The projects with a tmux pane, by id.
 pub(crate) fn projects(rows: &[Snapped]) -> HashSet<String> {
     rows.iter()

@@ -634,18 +634,23 @@ pub(crate) fn orchestrator_sessions_now(profile_id: &str) -> Result<LiveSessions
         .and_then(|root| root.join("worktrees").canonicalize().ok())
         .unwrap_or_default();
     let screen = crate::pane_io::screen;
-    // Read only where the agent's hooks say it waits on a person.
+    let rows = crate::pane_snapshot::rows();
+    // Read where the agent's hooks say it waits on a person, or where an agent
+    // without hooks wrote something new.
     let waiting_screen = |target: &str| {
         let leaf = crate::pane_io::leaf_of(target);
-        if !crate::pane_said::should_look(leaf) {
+        let activity = crate::pane_snapshot::activity_of(&rows, leaf);
+        if !crate::pane_said::should_look(leaf, activity) {
             return None;
         }
-        let shown = screen(target);
-        let prompt = shown.as_deref().and_then(crate::live_prompt::pending);
-        crate::pane_said::read(leaf, prompt.is_some());
-        shown
+        let clock = devpit_core::reports::now();
+        // A screen that could not be read says nothing about a prompt.
+        let shown = screen(target)?;
+        let prompt = crate::live_prompt::pending(&shown);
+        crate::pane_said::read(leaf, prompt.is_some(), activity, clock);
+        Some(shown)
     };
-    let windows = windows_now();
+    let windows = crate::pane_snapshot::windows(&rows);
     let reviewing = devpit_agentcli::reviewing::running();
     let listing = |dir: &Path| {
         read(

@@ -27,6 +27,7 @@ fn a_view_session_is_no_projects() {
             tty: "/dev/pts/9".into(),
             profile: String::new(),
         },
+        activity: None,
     };
     assert!(crate::pane_snapshot::projects(&[row]).is_empty());
 }
