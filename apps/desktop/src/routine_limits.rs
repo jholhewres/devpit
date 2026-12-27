@@ -58,7 +58,7 @@ const READS: [&str; 23] = [
 /// Every other route the agent API answers, each refused to a routine: each
 /// writes something — a card, a session, devpit's settings, the person's
 /// words — or decides what is the person's to decide.
-const WRITES: [&str; 40] = [
+const WRITES: [&str; 41] = [
     // The board: cards created, rewritten, moved, run, finished, handed
     // off, spoken about.
     "comment",
@@ -99,6 +99,8 @@ const WRITES: [&str; 40] = [
     "project_agent_brief",
     "project_agent_consult",
     "project_agent_propose",
+    // Changes nothing, yet a routine hands work to no agent.
+    "agents",
     "project_agent_proposals",
     // Devflow, made to do: set up, configured, briefed, planned (a merge or
     // a cut, applied), evidence attached, a review run, results published,
