@@ -11,6 +11,10 @@ A toggle in the orchestrator chat's corner, beside Assistant mode, off by
 default and kept per orchestrator in devpit's store, out of reach of the
 orchestrator's own chat. Only the person's click changes it.
 
+The toggle is drawn in development builds only. A release carries the code
+with the mode off and shows no switch, until an agent can be made and handed
+work.
+
 ### Off
 
 Nothing changes. The orchestrator's `CLAUDE.md`, `AGENTS.md` and

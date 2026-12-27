@@ -94,7 +94,8 @@ export const ChatHead = memo(function ChatHead({
         {session && <CopySession id={session} />}
         {orchestrator && <SessionsChip profileId={orchestrator} />}
         {orchestrator && projectId && <AssistantToggle projectId={projectId} />}
-        {orchestrator && projectId && <AgentsToggle projectId={projectId} />}
+        {/* Not in a release until the agents it lists can be made: a switch that does nothing is worse than none. */}
+        {import.meta.env.DEV && orchestrator && projectId && <AgentsToggle projectId={projectId} />}
         {projectId && <RemoteToggle projectId={projectId} conversationId={tabId} sending={sending} supervised={supervised} />}
       </PaneCorner>
     </div>
