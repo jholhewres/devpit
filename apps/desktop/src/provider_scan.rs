@@ -23,6 +23,9 @@ pub async fn providers_detect(again: bool) -> Result<ProvidersFound, RpcError> {
         let inherited = |name: &str| std::env::var(name).ok();
         let found = providers::detect(&path, &home, &inherited);
         let store = crate::projects::store()?;
+        if again {
+            crate::model_offers::refresh(&crate::agent_profiles::all(&store)?, true);
+        }
         let declared = crate::agent_profiles::declared(&store);
         Ok(ProvidersFound {
             providers: found,

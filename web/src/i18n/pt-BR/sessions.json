@@ -317,6 +317,8 @@
   "sessions.effort.high": "Alto",
   "sessions.effort.xhigh": "Muito alto",
   "sessions.effort.max": "Máximo",
+  "sessions.effort.ultra": "Ultra",
+  "sessions.effort.persistent": "Persistente",
   "sessions.chat.copyId": "Copiar id da sessão",
   "sessions.chat.copiedId": "Id da sessão copiado",
   "sessions.chat.system": "Sistema",

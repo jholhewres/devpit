@@ -31,6 +31,7 @@ fn profile(enabled: bool, unavailable: Option<(&str, &str)>) -> Profile {
                 id: id.to_owned(),
                 name: id.to_owned(),
                 unavailable: Some(why.to_owned()),
+                ..Default::default()
             })
             .into_iter()
             .collect(),

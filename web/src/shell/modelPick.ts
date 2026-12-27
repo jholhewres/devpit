@@ -1,6 +1,6 @@
 import type { OfferedModel, Profile } from '../gen/bindings'
 import { t } from '../i18n'
-import { modelHint, modelName } from './models'
+import { modelHint, modelName, movedTo } from './models'
 import { ACCOUNT, valueOf } from './profiles'
 
 /*
@@ -25,9 +25,30 @@ export const keyOf = (row: Row): string => `${row.profile.id}:${row.model}`
 export const offerOf = (profile: Profile, model: string): OfferedModel | undefined =>
   profile.offered?.find((one) => one.id === model)
 
-/* A model as a person reads it: the agent's own name for it where it gave one. */
-export const shownName = (profile: Profile, model: string): string =>
-  offerOf(profile, model)?.name ?? modelName(model, profile.env ?? [])
+/* A model as a person reads it: where the profile sends the alias, then what
+   the CLI says the alias runs, then the agent's own name for it. */
+export function shownName(profile: Profile, model: string): string {
+  const env = profile.env ?? []
+  const offer = offerOf(profile, model)
+  if (model === 'default' || !offer || movedTo(model, env)) return modelName(model, env)
+  return offer.resolved ? modelName(offer.resolved) : offer.name
+}
+
+/* The levels a model takes: its own where the CLI said, else the CLI's. */
+export function effortsOf(profile: Profile | undefined, model: string | null): readonly string[] {
+  if (!profile) return []
+  const own = offerOf(profile, current(profile, model))?.efforts ?? []
+  return own.length > 0 ? own : (profile.efforts ?? [])
+}
+
+/* The effort a turn is sent with. One picked on another model, that this one
+   does not take, gives way to the profile's default. */
+export function effortFor(profile: Profile | undefined, model: string | null, effort: string | null): string | null {
+  const own = profile ? (offerOf(profile, current(profile, model))?.efforts ?? []) : []
+  if (!effort || own.length === 0 || own.includes(effort)) return effort
+  const fallback = profile?.effortDefault ?? null
+  return fallback && own.includes(fallback) ? fallback : null
+}
 
 export function rowsFor(
   usable: readonly Profile[],

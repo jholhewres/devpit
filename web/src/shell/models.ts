@@ -9,13 +9,13 @@ import type { EnvVar } from '../gen/bindings'
  * itself stays beside it for anyone checking what is actually sent.
  */
 
-/* What each alias resolves to on the Anthropic API, per the CLI's model
-   configuration docs. The one table here that ages: update it with a release. */
+/* What each alias resolves to on the Anthropic API, until the CLI has said
+   what it runs on this account (`offered`). The one table here that ages. */
 const ALIASES: Readonly<Record<string, string>> = {
-  opus: 'Opus 5.5',
-  sonnet: 'Sonnet 5',
-  haiku: 'Haiku 4.5',
-  fable: 'Fable 5.1',
+  opus: 'Opus 5.6',
+  sonnet: 'Sonnet 5.6',
+  haiku: 'Haiku 5.5',
+  fable: 'Fable 5.2',
   best: 'Best available',
   opusplan: 'Opus Plan',
 }
@@ -34,7 +34,7 @@ const FOR: Readonly<Record<string, string>> = {
 }
 
 /* The variables a profile uses to point an alias somewhere else — `glm` sets
-   all of them, and "Opus 5.5" on a row that runs GLM would be a lie. */
+   all of them, and "Opus 5.6" on a row that runs GLM would be a lie. */
 const MOVED: Readonly<Record<string, string>> = {
   default: 'ANTHROPIC_MODEL',
   opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL',

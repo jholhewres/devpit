@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { ControlMenu, type Choice } from './ControlMenu'
 import { effortName, modeName, modes } from './chat'
 import { ModelPicker } from './ModelPicker'
+import { effortFor, effortsOf } from './modelPick'
 import type { useChat } from './useChat'
 
 /*
@@ -20,8 +21,10 @@ export function Chips({
   chat: ReturnType<typeof useChat>
   refocus: () => void
 }): React.JSX.Element {
-  const efforts = chat.profiles.find((one) => one.id === chat.profileId)?.efforts ?? []
-  const fallback = chat.profiles.find((one) => one.id === chat.profileId)?.effortDefault ?? null
+  const profile = chat.profiles.find((one) => one.id === chat.profileId)
+  const efforts = effortsOf(profile, chat.model)
+  const fallback = profile?.effortDefault ?? null
+  const chosen = effortFor(profile, chat.model, chat.effort)
 
   const permissionChoices: Choice[] = modes().map((mode) => ({
     id: mode.id,
@@ -35,7 +38,7 @@ export function Chips({
     label: effortName(effort),
     section: t('workspace.chips.reasoning'),
     suffix: effort === fallback ? t('workspace.chips.default') : undefined,
-    selected: effort === (chat.effort ?? fallback),
+    selected: effort === (chosen ?? fallback),
   }))
 
   return (
@@ -56,7 +59,7 @@ export function Chips({
           a control that cannot be used. */}
       {levels.length > 0 && (
         <ControlMenu
-          label={effortName(chat.effort ?? fallback ?? efforts[0])}
+          label={effortName(chosen ?? fallback ?? efforts[0])}
           title={t('workspace.chips.reasoning')}
           choices={levels}
           onPick={(effort) => {

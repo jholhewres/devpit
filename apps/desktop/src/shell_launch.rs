@@ -368,6 +368,10 @@ fn known_names() -> &'static RwLock<Option<Arc<HashSet<String>>>> {
 pub(crate) fn warm_installed() {
     std::thread::spawn(|| {
         let _ = shell_knows();
+        if let Ok(profiles) = crate::projects::store().and_then(|s| crate::agent_profiles::all(&s))
+        {
+            crate::model_offers::refresh(&profiles, true);
+        }
     });
 }
 

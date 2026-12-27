@@ -17,7 +17,7 @@ use devpit_core::Store;
 use devpit_rpc::{Declared, ErrorCode, Profile, RpcError, SignedIn};
 
 /// What a base agent lends, looked up in the agent catalogue.
-fn base_of(id: &str) -> Option<Base> {
+pub(crate) fn base_of(id: &str) -> Option<Base> {
     devpit_pty::agents::known(id).map(|agent| Base {
         program: agent.launch.to_owned(),
         driver: agent.driver.to_owned(),
@@ -128,6 +128,7 @@ pub(crate) fn all(store: &Store) -> Result<Vec<Profile>, RpcError> {
         one.enabled = !off.contains(&one.id);
         let said = crate::slash::recall(&home, &one.id);
         reported(one, said.map(|init| init.models).unwrap_or_default());
+        crate::model_offers::told(&home, one);
         let models = crate::profile_models::of(store, &one.id);
         one.models
             .retain(|model| !models.models_off.contains(model));
@@ -142,7 +143,12 @@ pub(crate) fn all(store: &Store) -> Result<Vec<Profile>, RpcError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn agent_profiles() -> Result<Vec<Profile>, RpcError> {
-    crate::off_main::blocking(agent_profiles_now).await
+    crate::off_main::blocking(|| {
+        let all = agent_profiles_now()?;
+        crate::model_offers::refresh(&all, false);
+        Ok(all)
+    })
+    .await
 }
 
 /// [`agent_profiles`], on the calling thread.
@@ -182,7 +188,9 @@ pub(crate) fn agent_profile_save_now(declared: Declared) -> Result<Vec<Profile>,
     }
 
     let store = crate::projects::store()?;
+    let id = declared.id.clone();
     upsert(&store, declared)?;
+    crate::model_offers::forget(&crate::chat::home(), &id);
     all(&store)
 }
 

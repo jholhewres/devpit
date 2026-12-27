@@ -4796,6 +4796,10 @@ export type OfferedModel = {
 	id: string,
 	name: string,
 	unavailable?: string | null,
+	/**  The model an alias runs on this account, when the CLI says. */
+	resolved?: string | null,
+	/**  The reasoning levels this model takes; empty when the CLI did not say. */
+	efforts?: string[],
 };
 
 /**  One app in the list. */
