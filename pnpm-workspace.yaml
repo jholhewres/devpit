@@ -9,3 +9,13 @@ packages:
 overrides:
   '@excalidraw/excalidraw>nanoid': ^3.3.18
   lodash-es: ^4.18.0
+  # Known advisories with a fix; each on its own major line but nanoid, whose 4 has none, brought in by jsdom,
+  # Milkdown, Mermaid, Excalidraw, Vite and the e2e's WebDriver.
+  '@excalidraw/mermaid-to-excalidraw>nanoid': ^5.1.16
+  cross-spawn@7: ^7.1.1
+  dompurify@3: ^3.5.0
+  es-toolkit@1: ^1.53.1
+  parse5@8: ^8.1.1
+  source-map-js@1: ^1.2.2
+  undici@8: ^8.12.2
+  ws@8: ^8.23.0
