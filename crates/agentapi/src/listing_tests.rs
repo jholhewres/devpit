@@ -274,6 +274,7 @@ fn the_agents_tools_come_with_agents_mode_alone() {
         decisions: Some(false),
         assistant: None,
         agents,
+        routine: false,
     };
     let said = |seat: &Seat| serde_json::to_string(&tools(&Offer::Off, seat)).expect("json");
     let before = said(&orchestrator(None));
@@ -478,6 +479,8 @@ fn the_claim_is_asked_of_the_app_by_the_name_a_routine_may_ask() {
 fn a_routine_seat_is_offered_the_claim_alone() {
     let seat = Seat {
         routine: true,
+        // Whatever its orchestrator has switched on.
+        agents: Some(true),
         ..Seat::default()
     };
     for offer in [&Offer::Off, &Offer::Active(vec!["plan".into()])] {
