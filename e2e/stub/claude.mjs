@@ -256,7 +256,8 @@ async function headless() {
       console.log(JSON.stringify({ ...result, result: 'the other session says it is done', session_id: session }))
     }
   }
-  process.exit(0)
+  // Only once stdout is out: what a full pipe still holds is lost by an exit.
+  process.stdout.write('', () => process.exit(0))
 }
 
 async function answer(prompt) {

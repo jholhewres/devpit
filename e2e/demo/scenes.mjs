@@ -153,7 +153,7 @@ async function busy(context) {
   await say(window, CHAT[2], /to storefront's inbox/)
 
   for (const one of WORKERS) {
-    const answer = await agent(context, 'start', { project: world.projects[one.project], cardId: world.cards[one.card], name: one.name, prompt: one.prompt })
+    const answer = await agent(context, 'start', { project: world.projects[one.project], cardId: world.cards[one.card], name: one.name, prompt: one.prompt, anyway: true })
     if (!answer.ok) throw new Error(`could not start ${one.name}: ${answer.error}`)
   }
   await until_(window, () => waitingOn(window), 60000, 'the checkout session never stopped on its question')
