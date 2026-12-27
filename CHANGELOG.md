@@ -3,6 +3,56 @@
 What changed between releases, written for the people who use devpit. The
 release notes are taken from here when a version is tagged.
 
+## 0.1.55 — 2026-12-27
+
+### Models
+
+- **The model picker names what really runs.** Claude Code's aliases show
+  the version your account resolves them to (Opus 5.6, Sonnet 5.6, Haiku
+  5.5, Fable 5.2 today), asked of the CLI itself instead of read from a
+  table that went stale at every launch. An alias your profile sends
+  elsewhere is still named by where it goes.
+- **Codex lists its own models**, GPT-6.3 Astra among them, each with the
+  reasoning levels it takes, Ultra and Persistent included.
+- **Spend uses the current prices** of the Claude 5 models, cache reads and
+  Haiku 5.5's long prompts included.
+
+### Routines
+
+- **A routine hands the orchestrator a prompt of your own**, at a fixed time
+  on the days you choose or every so many minutes, set from Schedules. The
+  four ready-made warnings keep working as they were.
+- **A routine's turn is confined.** It is marked as devpit's, never counts
+  as your approval, and can only read pull requests and claim one as a card.
+  It starts no session and merges nothing. Its conversation stays that way,
+  a reply of yours in it included, and is never taken for the orchestrator's
+  chat. It needs a Claude Code account.
+
+### Sessions and the orchestrator
+
+- **A session is started only at a real prompt.** A shell that stops on a
+  question at startup, or swallows the first keys, no longer eats the
+  command: on this computer devpit checks that it was typed before pressing
+  Enter, and it says what the terminal shows when the agent did not come up.
+  Keys and tokens devpit knows are masked there.
+- **Whoever starts a session is told when its prompt was cut** to fit the
+  first message, and how much of it went.
+- **A session's brief keeps your rules whole**, or says where they are. They
+  used to be dropped without a word when they were long.
+- **A session in a terminal opened a moment ago is found there**, instead of
+  being listed as opened outside devpit.
+
+### Files and cards
+
+- **File links in a conversation open** when they begin with `~/` or live in
+  a linked project's artifacts.
+- **A Devflow finding can be called a false positive** on a card with no
+  checkout of its own, and on a file the card's diff does not show.
+
+### Under the hood
+
+- Libraries with known security advisories are updated.
+
 ## 0.1.54 — 2026-11-26
 
 ### A new look
